@@ -1,11 +1,22 @@
 import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import {
+  authenticateCustomerToken,
+  assertCustomAuth,
+} from "@/lib/customer-auth";
 
 export async function requireCustomer(request: Request) {
   const authorization = request.headers.get("authorization");
   if (!authorization?.startsWith("Bearer "))
     throw new Error("Not authenticated");
+  if ((process.env.CUSTOMER_AUTH_PROVIDER ?? "custom") === "custom") {
+    assertCustomAuth();
+    return authenticateCustomerToken(authorization.slice(7));
+  }
+  if (process.env.CUSTOMER_AUTH_PROVIDER !== "supabase")
+    throw new Error("Invalid CUSTOMER_AUTH_PROVIDER");
+  // Explicit rollback mode only. Custom mode never contacts Supabase.
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key)

@@ -1,5 +1,5 @@
--- Fresh independent PostgreSQL only. Supabase remains the token issuer.
--- These are identity mirrors, not a replacement password/authentication service.
+-- Fresh independent PostgreSQL only. Compatibility identities for business SQL.
+-- The customer_auth migration supplies private credentials and sessions.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;

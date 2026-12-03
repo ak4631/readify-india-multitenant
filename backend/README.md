@@ -2,7 +2,7 @@
 
 This is an independently built and deployed Node.js API service for the existing admin portal and React Native app. It retains the current Prisma models, SQL booking/seat functions, permissions, tenant checks, Razorpay flows, jobs, registration, ImageKit uploads and Firebase delivery.
 
-The admin portal stays a Next.js server application. In split mode it calls the backend for data and actions and needs **no database or payment credentials**. The mobile app's `lib/supabase.ts` keeps Supabase Auth, while its data queries and RPCs use `API_BASE_URL` and the new backend. Supabase is still the customer identity provider; this change does not introduce a replacement password, OTP or email service.
+The admin portal stays a Next.js server application. In split mode it calls the backend for data and actions and needs **no database or payment credentials**. Customer signup, email confirmation, password login/recovery and rotating sessions are owned by this backend. The mobile app uses `API_BASE_URL` for authentication, data queries and RPCs. Its historical `lib/supabase.ts` export is a compatibility facade with no Supabase SDK dependency. In custom mode, customer requests never contact Supabase. Staff authentication remains NextAuth and is separate from customer accounts.
 
 ## Local setup
 
@@ -13,7 +13,7 @@ Run commands from `readify-india-multitenant`, using Node.js 24 or later and the
 3. Set the same independently generated `BACKEND_SHARED_SECRET` (at least 32 characters) and `NEXTAUTH_SECRET` on the frontend and backend. Generate each with `openssl rand -hex 32`. On both processes set `NEXTAUTH_URL=http://localhost:3000`. Leave `BACKEND_URL` absent from `backend/.env`.
 4. Start PostgreSQL: `POSTGRES_PASSWORD=PASSWORD docker compose -f compose.backend.yaml up -d postgres`.
 5. For a **new empty database**, run `npm run backend:migrate -- --bootstrap`. Subsequent deployments use `npm run backend:migrate` without that flag. Bootstrap refuses existing identity or application tables.
-6. Configure `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `backend/.env`, then run `npm run backend:seed`. Configure the remaining service credentials for features you use. Production booking OTP defaults to disabled; configure the existing verified OTP workflow before enabling real checkout.
+6. Configure `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `backend/.env`, then run `npm run backend:seed`. Configure customer auth and SMTP below, plus the remaining service credentials for features you use. Booking phone OTP is separate from email authentication: its real SMS delivery is still unimplemented. Keep `BOOKING_OTP_MODE=disabled` for production; `static` is only for tests and does not prove phone ownership.
 7. Start the backend: `npm run backend:dev` (port 4000).
 8. Set these in the frontend's root `.env`, keeping service/database secrets only in `backend/.env` when running split mode:
 
@@ -26,7 +26,7 @@ Run commands from `readify-india-multitenant`, using Node.js 24 or later and the
 
    Start the frontend with `npm run dev`. Restart/rebuild after changing `BACKEND_URL`; the public API rewrites are part of Next.js configuration. The frontend proxies the existing `/api/customer/*`, `/api/payments/*`, `/api/jobs/*` and `/api/registration` paths to preserve existing URLs. Browser staff auth remains at frontend `/api/auth/*`.
 
-9. In `application-readify/.env`, set `API_BASE_URL` to the externally reachable backend URL and retain the Supabase Auth URL/publishable key. A physical device needs your development machine's LAN address or a test HTTPS URL, rather than `localhost`. Rebuild the native bundle after changing embedded environment values. `CHECKOUT_BASE_URL` on the backend must point to the frontend, which renders `/checkout/[id]`.
+9. In `application-readify/.env`, set `API_BASE_URL` to the externally reachable backend URL; Supabase URL/keys are no longer used by this app. A physical device needs your development machine's LAN address or a test HTTPS URL, rather than `localhost`. Run the mobile dependency install and iOS pod install for `react-native-keychain`, then rebuild the native app. Rebuild after changing embedded environment values. `CHECKOUT_BASE_URL` on the backend must point to the frontend, which renders `/checkout/[id]`.
 
 For the complete container service, use `POSTGRES_PASSWORD=PASSWORD docker compose -f compose.backend.yaml up --build -d backend` after migrations. Container database connections use the `postgres` hostname automatically. Apply migrations and seed through the host commands above before exposing the backend.
 
@@ -42,13 +42,51 @@ Staff calls use a fixed action allowlist, HTTPS, a server-only HMAC secret and a
 
 ## PostgreSQL and existing data
 
-For an existing shared Supabase database, use its current connection URLs and `CUSTOMER_IDENTITY_STORAGE=supabase`. Do **not** bootstrap it. Existing customer identities and profiles remain in place.
+For an existing shared Supabase database retained temporarily during migration, explicitly use `CUSTOMER_AUTH_PROVIDER=supabase`, its `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY`, and `CUSTOMER_IDENTITY_STORAGE=supabase`. Do **not** bootstrap it. This rollback mode is for old mobile builds only; the new mobile app requires custom auth. There is no automatic token fallback between providers.
 
-For an independent PostgreSQL/RDS database, use `CUSTOMER_IDENTITY_STORAGE=postgres`. The bootstrap supplies `auth.users`, `public.profiles`, `auth.uid()` and compatibility roles used by the existing SQL. These are identity mirrors: customer tokens are verified against Supabase Auth before their ID/email is mirrored into PostgreSQL. Passwords and Supabase service-role keys are not copied. Customer names are editable through the API; ownership, role and active status are controlled by the server. Private SQL views/functions receive a verified, transaction-local customer ID. No caller can invoke arbitrary SQL or an unlisted function.
+For an independent PostgreSQL/RDS database, use `CUSTOMER_AUTH_PROVIDER=custom` and `CUSTOMER_IDENTITY_STORAGE=postgres`. The bootstrap supplies `auth.users`, `public.profiles`, `auth.uid()` and compatibility roles used by the existing SQL. The new `customer_auth` schema stores private credentials, sessions, challenges, throttles and an encrypted mail queue. Its migration references the existing identity UUIDs without changing business ownership. Customer names are editable through the API; ownership, role and active status are controlled by the server. Private SQL views/functions receive a verified, transaction-local customer ID. No caller can invoke arbitrary SQL or an unlisted function.
 
 A fresh database starts empty. Existing production data is **not automatically transferred**. Before cutting over an existing installation, take a tested backup and restore all dependent application data, profiles, customer IDs and migration history in a staging database. Reconcile identity mirrors with the existing customer IDs and verify bookings/payments before switching traffic. Do not point the mobile app at an empty database and expect its old bookings to appear.
 
 The portable migration runner checks original SHA-256 checksums and records the existing Prisma migration history under an advisory lock. Each migration commits separately for enum changes. Like the repository's verified test rollout, it treats the historical `20260927130000_apply_pending_seat_rollout` delta as already represented by the preceding baseline and omits two PG18-only cosmetic NOT NULL renames on the PG17 target. These narrowly defined adaptations live in `backend/database/migration-sql.mjs`; historical SQL files are unchanged. Existing history/checksum disagreements stop the runner for review. Do not mix this portable fresh-install rollout with `prisma migrate dev` or `db push` on production.
+
+## Custom customer authentication and Supabase shutdown
+
+Set these **on the backend only**:
+
+```dotenv
+CUSTOMER_AUTH_PROVIDER=custom
+CUSTOMER_IDENTITY_STORAGE=postgres
+CUSTOMER_AUTH_SECRET=<independent random secret of at least 32 characters>
+CUSTOMER_AUTH_PUBLIC_URL=https://api.your-domain.example
+CUSTOMER_AUTH_IP_HEADER=x-real-ip
+SMTP_HOST=<mail server>
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=<username>
+SMTP_PASSWORD=<password>
+SMTP_FROM=ZEROTHAM <accounts@your-domain.example>
+```
+
+Generate `CUSTOMER_AUTH_SECRET` independently of the staff/HMAC secrets. It protects short recovery codes and encrypts pending mail. Keep it stable across replicas and restarts. Changing it invalidates outstanding challenges and makes old queued mail unreadable; drain/clear the queue and reissue challenges when rotating it. SMTP uses verified TLS in production (implicit TLS on 465 or required STARTTLS). Local development can use a local SMTP capture server; no test code is returned through the API or written to logs.
+
+Your trusted reverse proxy must **overwrite** `CUSTOMER_AUTH_IP_HEADER` with a verified client address, not append client-supplied values. Block direct access to the application port. With an ALB or additional proxy chain, configure the edge to establish the trusted address rather than blindly trusting arbitrary `X-Forwarded-For`. Production auth fails closed if this setting or the header is missing. Leave the setting empty for local development without a proxy. Keep HTTPS enforced at ingress, auth responses uncached, and confirmation query strings out of access logs. Confirmation GET displays a form; only a deliberate POST with the account password consumes the token. This prevents mail scanners from confirming accounts and prevents confirming an account registered with somebody else’s password.
+
+Schedule `POST /api/jobs/auth` at least once per minute with `Authorization: Bearer <CRON_SECRET>`. The job leases and sends up to ten messages per call, retries failures and cleans expired sessions/challenges/throttles. Run it more frequently or increase worker capacity for larger mail volumes. Signup/recovery enqueue encrypted mail transactionally, returning a generic response for existing and absent accounts. Monitor failures and queue age: recovery codes expire in ten minutes, confirmation links in 24 hours. API requests do not wait on account-dependent SMTP responses. Job failures do not log recipient addresses, SMTP exceptions or message bodies.
+
+`POST /api/customer/auth` accepts the allowlisted actions `signup`, `login`, `resend_confirmation`, `recover`, `reset_password`, `refresh` and `logout`. New passwords use bcrypt cost 12 and are limited to 8–72 UTF-8 bytes. Recovery verifies a six-digit email code and changes the password in one transaction, revoking every old session before issuing a new one. Codes are single-use, limited to five guesses, and rate limited per account and trusted client address. This email recovery is distinct from booking phone verification.
+
+Sessions use independent random 256-bit opaque access/refresh tokens. Only SHA-256 hashes are stored. Access tokens last 15 minutes; session families expire after 30 days. Refresh rotates both tokens; reusing a consumed refresh token revokes its whole family. Logout revokes the family, and suspended/deactivated accounts lose access on the next backend request. Mobile persistence uses iOS Keychain/Android Keystore through `react-native-keychain`, with foreground/on-demand refresh and serialized credential changes. Old Supabase sessions in AsyncStorage are intentionally not imported: users log in again.
+
+For existing customers, perform this staging sequence before a production maintenance window:
+
+1. Back up and restore business data with the original UUIDs, profiles and migration history. Apply the new migration through `npm run backend:migrate`; bootstrap only a genuinely empty target. Do not restore Supabase's managed auth internals over the private compatibility schema.
+2. Put the source's direct database connection in backend-only `AUTH_SOURCE_DATABASE_URL` and the independent target connection in `DIRECT_URL`. Use verified TLS for remote connections and a source role with read-only access to the required auth/profile tables. Never put either value in the mobile app.
+3. Run `npm run backend:import-auth` for a **read-only source dry run**. It validates account IDs, normalized email uniqueness, bcrypt hash compatibility and MFA/SSO limitations. Then run `npm run backend:import-auth -- --apply` to import credentials into the target transactionally. The script prints counts only. It preserves UUIDs and bcrypt hashes, including confirmation/suspension state; reruns skip existing matching credentials and never overwrite a changed password. Target identity conflicts abort the transaction. Dry run validates source compatibility; target conflicts are checked on apply, so rehearse apply against a restored staging target.
+4. The importer refuses phone-only/anonymous, duplicate-email, unsupported-hash, MFA and SSO accounts. Resolve those explicitly before migration rather than weakening their login policy. Passwordless/social accounts with email can be imported without a password and must use email recovery; social sign-in itself is not implemented by the new client. Imported unconfirmed users must confirm or recover their email.
+5. Verify imported password login, new signup/confirmation/resend, recovery, logout, token expiry/replay, suspension, bookings, payment/refund callbacks and push on real devices against the restored staging server. Confirm SMTP actually delivers and the mail scheduler runs. Automated PGlite/Jest tests do not replace this check.
+6. During final cutover, stop source writes, repeat the application-data restore/reconciliation and perform the final auth import against a fresh target without concurrent signup/password changes. Deploy the backend and release/require the updated mobile app with its new `API_BASE_URL`. Old mobile binaries still use Supabase Auth and cannot authenticate in custom mode; require an upgrade. Keep staff `NEXTAUTH_SECRET` stable if preserving staff sessions.
+7. Remove `AUTH_SOURCE_DATABASE_URL` and any legacy Supabase credentials from runtime secrets. Keep the source project available for rollback until account/data reconciliation, the native rollout and monitoring are verified. Only then shut down the hosted project. This implementation does not perform a live import, deploy, send mail or delete a Supabase project automatically.
 
 ## AWS deployment
 
@@ -70,7 +108,7 @@ docker build -f backend/Dockerfile --target migrate -t zerotham-backend-migrate 
 
 Push the images to your ECR repository and run the runtime image as an ECS Fargate service behind an HTTPS Application Load Balancer on container port 4000. Use `/health/live` for process liveness and `/health/ready` for database readiness. Readiness returns 503 if PostgreSQL is unavailable. Send logs to CloudWatch. Keep RDS in private subnets; allow its PostgreSQL port only from the backend task/security group. Use TLS with certificate verification for remote database connections, Secrets Manager for runtime secrets, and backups/PITR for the database. Restrict the internal dispatcher to trusted frontend traffic where possible; HMAC verification remains mandatory.
 
-Run the `migrate` image as a separate one-off task with `DIRECT_URL` before updating the service. For a brand-new database only, override its command with `node scripts/backend-migrate.mjs --bootstrap`. Do not run migrations at every container startup. Set `DATABASE_URL`, service credentials, `NEXTAUTH_SECRET`, `BACKEND_SHARED_SECRET`, customer-auth settings and the frontend `NEXTAUTH_URL` on the backend. Point frontend `BACKEND_URL` to the HTTPS backend origin. Keep `CHECKOUT_BASE_URL` on the frontend domain. Existing customer sessions need the same Supabase identity project; existing staff sessions need the same NextAuth secret.
+Run the `migrate` image as a separate one-off task with `DIRECT_URL` before updating the service. For a brand-new database only, override its command with `node scripts/backend-migrate.mjs --bootstrap`. Do not run migrations at every container startup. Set `DATABASE_URL`, service credentials, `NEXTAUTH_SECRET`, `BACKEND_SHARED_SECRET`, customer-auth settings and the frontend `NEXTAUTH_URL` on the backend. Point frontend `BACKEND_URL` to the HTTPS backend origin. Keep `CHECKOUT_BASE_URL` on the frontend domain. Customers log in again after migrating from Supabase; existing staff sessions need the same NextAuth secret.
 
 CloudFront can sit in front of the ALB. It does not host the backend process. For authenticated API and internal-dispatch paths use **CachingDisabled**, forward authorization headers, cookies and query strings, and allow the required HTTP methods, including POST and DELETE. Never cache private data or signed dispatch requests. AWS documents the [ALB origin setup](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html) and [CachingDisabled policy](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html).
 
@@ -92,7 +130,7 @@ npm test -- --runInBand
 
 ## Query efficiency audit (2026-11-27)
 
-The customer history read path is now `GET /api/customer/history?kind=bookings|subscriptions&limit=50&offset=0`. Limits are validated (maximum 100), ordering is deterministic, and ownership comes from the verified customer token. The mobile histories initially fetch 50 rows and expose Load more. Booking tabs filter in SQL before pagination so older upcoming bookings are not hidden behind recent completed bookings. Payment metadata is joined only for the selected history targets. Deploy the backend before releasing the mobile changes; older mobile builds can continue using the existing data/RPC endpoints.
+The customer history read path is now `GET /api/customer/history?kind=bookings|subscriptions&limit=50&offset=0`. Limits are validated (maximum 100), ordering is deterministic, and ownership comes from the verified customer token. The mobile histories initially fetch 50 rows and expose Load more. Booking tabs filter in SQL before pagination so older upcoming bookings are not hidden behind recent completed bookings. Payment metadata is joined only for the selected history targets. Deploy the backend before releasing the mobile changes; older pagination clients can continue using the existing data/RPC endpoints only while their authentication provider is supported. Supabase-auth binaries require an upgrade at the custom-auth cutover.
 
 Implemented reductions:
 

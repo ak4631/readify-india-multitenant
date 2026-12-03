@@ -23,7 +23,8 @@
     "backend:build": "npm run backend:prepare && npm --prefix backend run build",
     "backend:start": "npm --prefix backend start",
     "backend:migrate": "node --env-file=backend/.env scripts/backend-migrate.mjs",
-    "backend:seed": "node --env-file=backend/.env --import tsx prisma/seed.ts"
+    "backend:seed": "node --env-file=backend/.env --import tsx prisma/seed.ts",
+    "backend:import-auth": "node --env-file=backend/.env scripts/backend-import-auth.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -46,6 +47,7 @@
     "next": "16.3.4",
     "next-auth": "^4.24.15",
     "next-themes": "^0.4.6",
+    "nodemailer": "^7.0.13",
     "pg": "^8.23.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -63,6 +65,7 @@
     "@tailwindcss/postcss": "^4",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^22.20.2",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
