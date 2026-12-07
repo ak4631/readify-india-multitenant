@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { PublicActionError } from "@/lib/public-action-error";
 import { encodeWire, decodeWire, type Wire } from "@/lib/backend-wire";
 import { backendSignature } from "@/lib/backend-signature";
+import { backendSessionCookie } from "@/lib/backend-session-cookie";
 
 export async function callBackend<T>(
   operation: string,
@@ -18,7 +19,10 @@ export async function callBackend<T>(
     !["localhost", "127.0.0.1", "backend"].includes(url.hostname)
   )
     throw new Error("Backend requires HTTPS");
-  const cookie = (await headers()).get("cookie") ?? "";
+  const cookie = backendSessionCookie(
+    (await headers()).get("cookie") ?? "",
+    process.env.BACKEND_SESSION_COOKIE_NAME,
+  );
   const body = JSON.stringify({ operation, args: await encodeWire(args) });
   const timestamp = String(Date.now());
   const response = await fetch(new URL("/api/internal/dispatch", url), {

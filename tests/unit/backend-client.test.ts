@@ -4,10 +4,11 @@ const mocks = vi.hoisted(() => ({
   revalidate: vi.fn(),
   database: vi.fn(),
   permission: vi.fn(),
+  cookie: "session=staff",
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ cookie: "session=staff" }),
+  headers: async () => new Headers({ cookie: mocks.cookie }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/lib/prisma", () => ({
@@ -21,6 +22,8 @@ import { verifyBackendSignature } from "@/lib/backend-signature";
 describe("frontend backend connection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.cookie = "session=staff";
+    vi.stubEnv("BACKEND_SESSION_COOKIE_NAME", "");
     vi.stubGlobal("fetch", mocks.fetch);
     vi.stubEnv("BACKEND_URL", "http://localhost:4000");
     vi.stubEnv("BACKEND_SHARED_SECRET", "x".repeat(32));
@@ -55,6 +58,31 @@ describe("frontend backend connection", () => {
       ),
     ).toBe(true);
     expect(request.cache).toBe("no-store");
+  });
+  it("forwards chunked localhost sessions under the HTTPS backend cookie name and signs the translated header", async () => {
+    vi.stubEnv(
+      "BACKEND_SESSION_COOKIE_NAME",
+      "__Secure-next-auth.session-token",
+    );
+    mocks.cookie =
+      "next-auth.csrf-token=csrf; next-auth.session-token.0=one; next-auth.session-token.1=two; preference=dark";
+    mocks.fetch.mockResolvedValue(
+      Response.json({ success: true, value: ["value", null] }),
+    );
+    await callBackend("test", []);
+    const [, request] = mocks.fetch.mock.calls[0];
+    expect(request.headers.cookie).toBe(
+      "next-auth.csrf-token=csrf; __Secure-next-auth.session-token.0=one; __Secure-next-auth.session-token.1=two; preference=dark",
+    );
+    expect(
+      verifyBackendSignature(
+        "x".repeat(32),
+        request.headers["x-backend-time"],
+        request.headers.cookie,
+        request.body,
+        request.headers["x-backend-signature"],
+      ),
+    ).toBe(true);
   });
   it("restores dates and applies backend cache invalidations on the frontend", async () => {
     mocks.fetch.mockResolvedValue(
