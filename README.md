@@ -38,3 +38,8 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 ## Separate backend and PostgreSQL hosting
 
 See [backend/README.md](backend/README.md) for the standalone backend, PostgreSQL setup, frontend/mobile connections, and AWS ECS/RDS deployment.
+
+## Frontend Docker and Nginx hosting
+
+See [deploy/FRONTEND.md](deploy/FRONTEND.md) to deploy the admin portal at
+`https://admin.zerotham.com` using Docker Compose, host Nginx and Let's Encrypt.

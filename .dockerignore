@@ -11,3 +11,7 @@ backend/.env.*
 *.pem
 *.log
 coverage
+**/.env
+**/.env.*
+src/generated
+*.tsbuildinfo

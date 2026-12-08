@@ -1,0 +1,23 @@
+name: zerotham-frontend
+services:
+  frontend:
+    image: zerotham-frontend:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: ${BACKEND_URL:?Set BACKEND_URL in .env.frontend}
+    env_file: .env.frontend
+    environment:
+      NODE_ENV: production
+      NEXTAUTH_URL: https://admin.zerotham.com
+      BACKEND_URL: ${BACKEND_URL:?Set BACKEND_URL in .env.frontend}
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    init: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
