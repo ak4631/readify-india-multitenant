@@ -56,7 +56,11 @@ import { requireCustomer } from "@/lib/customer-api";
 import { decryptMail } from "@/lib/customer-auth-crypto";
 import { deliverAuthEmails } from "@/lib/customer-auth-mail";
 import { POST } from "@/app/api/customer/auth/route";
-import { GET as confirmationPage } from "@/app/api/customer/auth/confirm/route";
+import {
+  GET as confirmationPage,
+  HEAD as confirmationHead,
+  POST as confirmationPost,
+} from "@/app/api/customer/auth/confirm/route";
 import {
   importAuthRows,
   validateAuthImport,
@@ -89,7 +93,6 @@ async function confirmed() {
   await confirmCustomerEmail(
     link.searchParams.get("userId")!,
     link.searchParams.get("token")!,
-    password,
   );
   return (await auth({ action: "login", email, password })).session;
 }
@@ -133,7 +136,7 @@ describe("custom customer authentication on private PostgreSQL", () => {
     vi.unstubAllGlobals();
   });
 
-  it("requires email confirmation, hashes passwords, and does not consume links on GET", async () => {
+  it("verifies directly on GET without a password, and rejects reusing the link", async () => {
     const link = await signup();
     const row = (
       await state.db!.query<{ password_hash: string }>(
@@ -142,29 +145,20 @@ describe("custom customer authentication on private PostgreSQL", () => {
     ).rows[0];
     expect(row.password_hash).not.toBe(password);
     expect(await bcrypt.compare(password, row.password_hash)).toBe(true);
-    expect((await confirmationPage(new Request(link))).status).toBe(200);
+    expect(confirmationHead().status).toBe(200);
     await expect(
       auth({ action: "login", email, password }),
     ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      confirmCustomerEmail(
-        link.searchParams.get("userId")!,
-        link.searchParams.get("token")!,
-        "somebody-elses-password",
-      ),
-    ).rejects.toThrow("invalid or expired");
-    await confirmCustomerEmail(
-      link.searchParams.get("userId")!,
-      link.searchParams.get("token")!,
-      password,
-    );
-    await expect(
-      confirmCustomerEmail(
-        link.searchParams.get("userId")!,
-        link.searchParams.get("token")!,
-        password,
-      ),
-    ).rejects.toThrow("invalid or expired");
+    const verified = await confirmationPage(new Request(link));
+    expect(verified.status).toBe(200);
+    const html = await verified.text();
+    expect(html).toContain("Email verified");
+    expect(html).not.toContain("<input");
+    expect(html).not.toContain(link.searchParams.get("token")!);
+    expect(verified.headers.get("cache-control")).toBe("private, no-store");
+    const reused = await confirmationPage(new Request(link));
+    expect(reused.status).toBe(400);
+    expect(await reused.text()).toContain("Verification link expired");
     const { session } = await auth({ action: "login", email, password });
     vi.stubGlobal(
       "fetch",
@@ -185,6 +179,54 @@ describe("custom customer authentication on private PostgreSQL", () => {
       ).rows[0].access_hash,
     ).not.toBe(session.access_token);
   });
+  it("shows an expired-link page for expired, forged, malformed and cross-account links", async () => {
+    const link = await signup();
+    const forged = new URL(link);
+    forged.searchParams.set("token", "zcv_" + "A".repeat(43));
+    const otherAccount = new URL(link);
+    otherAccount.searchParams.set(
+      "userId",
+      "11111111-1111-4111-8111-111111111111",
+    );
+    const malformed = new URL(
+      "https://api.test.invalid/api/customer/auth/confirm?token=bad",
+    );
+    for (const url of [forged, otherAccount, malformed]) {
+      const result = await confirmationPage(new Request(url));
+      expect(result.status).toBe(400);
+      expect(result.headers.get("content-type")).toContain("text/html");
+      expect(await result.text()).toContain("Verification link expired");
+    }
+    await state.db!.exec(
+      "UPDATE customer_auth.challenges SET expires_at=now()-interval '1 second'",
+    );
+    const expired = await confirmationPage(new Request(link));
+    expect(expired.status).toBe(400);
+    expect(await expired.text()).toContain("Verification link expired");
+    const row = await state.db!.query<{ email_verified_at: string | null }>(
+      "SELECT email_verified_at FROM customer_auth.credentials",
+    );
+    expect(row.rows[0].email_verified_at).toBeNull();
+  });
+
+  it("replaces the old confirmation link on resend and accepts legacy forms without a password", async () => {
+    const oldLink = await signup();
+    await state.db!.exec("DELETE FROM customer_auth.mail_outbox");
+    await auth({ action: "resend_confirmation", email });
+    const newLink = new URL((await mail()).text.match(/https:\/\/[^\s]+/)![0]);
+    expect((await confirmationPage(new Request(oldLink))).status).toBe(400);
+    const result = await confirmationPost(
+      new Request(newLink.origin + newLink.pathname, {
+        method: "POST",
+        body: new URLSearchParams(newLink.searchParams),
+      }),
+    );
+    expect(result.status).toBe(200);
+    await expect(
+      auth({ action: "login", email, password }),
+    ).resolves.toHaveProperty("session");
+  });
+
   it("rotates refresh tokens, invalidates the previous access token and revokes the family on replay", async () => {
     const first = await confirmed();
     const second = (
@@ -291,7 +333,12 @@ describe("custom customer authentication on private PostgreSQL", () => {
     expect(row.payload).not.toContain("zcv_");
     expect(await deliverAuthEmails()).toEqual({ sent: 1, failed: 0 });
     expect(state.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: email, from: "accounts@test.invalid" }),
+      expect.objectContaining({
+        to: email,
+        from: "accounts@test.invalid",
+        html: expect.stringContaining("Verify email address"),
+        text: expect.stringContaining("https://api.test.invalid"),
+      }),
     );
     expect(
       (await state.db!.query("SELECT * FROM customer_auth.mail_outbox")).rows,

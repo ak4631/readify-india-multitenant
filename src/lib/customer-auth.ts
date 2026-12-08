@@ -12,6 +12,7 @@ import {
   tokenHash,
 } from "./customer-auth-crypto";
 import { authMailConfig } from "./customer-auth-mail";
+import { createCustomerAuthEmail } from "./customer-auth-email-template";
 
 export class CustomerAuthError extends Error {
   constructor(
@@ -178,17 +179,11 @@ async function enqueueChallenge(
     purpose === "confirmation"
       ? `${publicAuthOrigin()}/api/customer/auth/confirm?userId=${account.id}&token=${token}`
       : "";
-  const text =
-    purpose === "recovery"
-      ? `Your ZEROTHAM password reset code is ${token}. It expires in 10 minutes. If you did not request this, ignore this email.`
-      : `Confirm your ZEROTHAM email address by opening this link and selecting Confirm email:\n${link}\nThis link expires in 24 hours. If you did not create an account, ignore this email.`;
   const payload = encryptMail({
     to: account.email,
-    subject:
-      purpose === "recovery"
-        ? "Reset your ZEROTHAM password"
-        : "Confirm your ZEROTHAM email",
-    text,
+    ...createCustomerAuthEmail(
+      purpose === "confirmation" ? { purpose, link } : { purpose, code: token },
+    ),
   });
   await tx.$executeRaw`INSERT INTO customer_auth.mail_outbox(id,payload,valid_until) VALUES(${randomUUID()}::uuid,${payload},${expires})`;
 }
@@ -197,7 +192,6 @@ async function consumeChallenge(
   account: Account,
   purpose: string,
   token: string,
-  additionalProof = true,
 ) {
   const [row] = await tx.$queryRaw<
     { token_hash: string; expires_at: Date; attempts: number }[]
@@ -211,10 +205,7 @@ async function consumeChallenge(
     return false;
   await tx.$executeRaw`UPDATE customer_auth.challenges SET attempts=attempts+1 WHERE user_id=${account.id}::uuid AND purpose=${purpose}`;
   const hash = challengeHash(account.id, purpose, token);
-  if (
-    !timingSafeEqual(Buffer.from(row.token_hash), Buffer.from(hash)) ||
-    !additionalProof
-  )
+  if (!timingSafeEqual(Buffer.from(row.token_hash), Buffer.from(hash)))
     return false;
   await tx.$executeRaw`DELETE FROM customer_auth.challenges WHERE user_id=${account.id}::uuid AND purpose=${purpose}`;
   return true;
@@ -258,8 +249,8 @@ export async function executeCustomerAuth(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"customer-signup:" + input.email},0))`;
       const existing = await findAccount(tx, input.email, true);
       if (existing) {
-        // Existing owners explicitly resend or recover. Another signup must
-        // not confirm an account registered with somebody else's password.
+        // Existing owners explicitly resend or recover; signup never replaces
+        // an existing account's credentials or outstanding challenge.
         return;
       }
       // Refuse to create a second identity when application data was restored
@@ -399,17 +390,12 @@ export async function executeCustomerAuth(
   return { session };
 }
 
-export async function confirmCustomerEmail(
-  userId: string,
-  token: string,
-  password: string,
-) {
+export async function confirmCustomerEmail(userId: string, token: string) {
   assertCustomAuth();
   z.uuid().parse(userId);
   z.string()
     .regex(/^zcv_[A-Za-z0-9_-]{43}$/)
     .parse(token);
-  z.string().min(1).max(1024).parse(password);
   await throttleAuth(`confirmation:${userId}`, 10);
   const confirmed = await prisma.$transaction(async (tx) => {
     const [identity] = await tx.$queryRaw<
@@ -420,16 +406,7 @@ export async function confirmCustomerEmail(
       !account ||
       account.disabled ||
       !account.active ||
-      !(await consumeChallenge(
-        tx,
-        account,
-        "confirmation",
-        token,
-        await bcrypt.compare(
-          password,
-          account.passwordHash?.replace(/^\$2y\$/, "$2b$") ?? dummyHash,
-        ),
-      ))
+      !(await consumeChallenge(tx, account, "confirmation", token))
     )
       return false;
     await tx.$executeRaw`UPDATE customer_auth.credentials SET email_verified_at=coalesce(email_verified_at,now()) WHERE user_id=${userId}::uuid`;

@@ -40,6 +40,7 @@ export function decryptMail(value: string): {
   to: string;
   subject: string;
   text: string;
+  html?: string;
 } {
   const data = Buffer.from(value, "base64");
   const decipher = createDecipheriv(
