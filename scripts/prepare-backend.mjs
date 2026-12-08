@@ -20,6 +20,11 @@ await rm(path.join(destination, "app/api/auth"), {
 await cp(path.join(root, "backend/routes"), path.join(destination, "app"), {
   recursive: true,
 });
+// Use the shared brand asset for Next.js's generated /icon.png metadata route.
+await cp(
+  path.join(root, "public/brand/zerotham-symbol.png"),
+  path.join(destination, "app/icon.png"),
+);
 await cp(
   path.join(root, "backend/action-registry.ts"),
   path.join(destination, "action-registry.ts"),

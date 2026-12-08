@@ -1,5 +1,5 @@
 # Append this site block to the host's existing /etc/caddy/Caddyfile.
-admin.zerotham.com {
+partner.zerotham.com {
     request_body {
         max_size 5MB
     }

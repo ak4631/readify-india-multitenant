@@ -8,6 +8,7 @@ RUN DIRECT_URL=postgresql://build:build@localhost/build npm ci
 COPY src ./src
 COPY scripts ./scripts
 COPY backend ./backend
+COPY public/brand/zerotham-symbol.png ./public/brand/zerotham-symbol.png
 COPY tsconfig.json ./
 RUN DIRECT_URL=postgresql://build:build@localhost/build npm run backend:build
 

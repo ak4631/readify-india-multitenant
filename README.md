@@ -42,4 +42,4 @@ See [backend/README.md](backend/README.md) for the standalone backend, PostgreSQ
 ## Frontend Docker and Caddy hosting
 
 See [deploy/FRONTEND.md](deploy/FRONTEND.md) to deploy the admin portal at
-`https://admin.zerotham.com` using Docker Compose and host Caddy with automatic HTTPS.
+`https://partner.zerotham.com` using Docker Compose and host Caddy with automatic HTTPS.

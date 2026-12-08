@@ -1,4 +1,4 @@
-# Frontend deployment: admin.zerotham.com
+# Frontend deployment: partner.zerotham.com
 
 This setup uses a Dockerized Next.js server bound to `127.0.0.1:3000`, with
 host Caddy handling the public domain and automatic HTTPS. Commands below assume an
@@ -10,7 +10,7 @@ container. This deployment uses split hosting and does not run migrations.
 
 ## 1. Point DNS and prepare the host
 
-Create a DNS **A** record for `admin.zerotham.com` pointing to the server's public
+Create a DNS **A** record for `partner.zerotham.com` pointing to the server's public
 IPv4 address. Add an AAAA record only if the server has working public IPv6.
 Allow inbound TCP ports **80 and 443** in the server/provider firewall. Keep
 port 3000 private.
@@ -36,8 +36,8 @@ Copy `BACKEND_SHARED_SECRET` and `NEXTAUTH_SECRET` from the existing backend.
 Both must match exactly between services. On the backend also set:
 
 ```dotenv
-NEXTAUTH_URL=https://admin.zerotham.com
-CHECKOUT_BASE_URL=https://admin.zerotham.com
+NEXTAUTH_URL=https://partner.zerotham.com
+CHECKOUT_BASE_URL=https://partner.zerotham.com
 ```
 
 Apply those backend environment changes using its existing deployment procedure.
@@ -65,12 +65,12 @@ sudo cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-admin
 sudo nano /etc/caddy/Caddyfile
 ```
 
-Append the contents of `deploy/caddy/admin.zerotham.com.caddy` to the existing
+Append the contents of `deploy/caddy/partner.zerotham.com.caddy` to the existing
 Caddyfile, preserving the backend and other site blocks. If an admin site block
 already exists, update that block instead of adding a duplicate:
 
 ```caddyfile
-admin.zerotham.com {
+partner.zerotham.com {
     request_body {
         max_size 5MB
     }
@@ -91,7 +91,7 @@ Validate the complete configuration before reloading the running service:
 sudo caddy fmt --overwrite /etc/caddy/Caddyfile
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 sudo systemctl reload caddy
-curl -I https://admin.zerotham.com/login
+curl -I https://partner.zerotham.com/login
 ```
 
 This configuration assumes Caddy runs as a **host service**, matching the
@@ -100,7 +100,7 @@ shared Docker network with the frontend and proxy to `frontend:3000` instead;
 `127.0.0.1` inside the Caddy container refers to Caddy itself. Keep Caddy's
 certificate storage persistent and publish its ports 80/443.
 
-Open `https://admin.zerotham.com` and verify staff login, a protected dashboard,
+Open `https://partner.zerotham.com` and verify staff login, a protected dashboard,
 and a backend action/upload. The container health check only tests the frontend
 login page; it does not verify backend connectivity or shared secrets.
 
