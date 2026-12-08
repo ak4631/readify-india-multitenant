@@ -5,26 +5,29 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const backend = process.env.BACKEND_URL?.replace(/\/$/, "");
     return {
-      beforeFiles: backend
-        ? [
-            {
-              source: "/api/customer/:path*",
-              destination: `${backend}/api/customer/:path*`,
-            },
-            {
-              source: "/api/payments/:path*",
-              destination: `${backend}/api/payments/:path*`,
-            },
-            {
-              source: "/api/jobs/:path*",
-              destination: `${backend}/api/jobs/:path*`,
-            },
-            {
-              source: "/api/registration",
-              destination: `${backend}/api/registration`,
-            },
-          ]
-        : [],
+      beforeFiles: [
+        { source: "/favicon.ico", destination: "/brand/zerotham-symbol.png" },
+        ...(backend
+          ? [
+              {
+                source: "/api/customer/:path*",
+                destination: `${backend}/api/customer/:path*`,
+              },
+              {
+                source: "/api/payments/:path*",
+                destination: `${backend}/api/payments/:path*`,
+              },
+              {
+                source: "/api/jobs/:path*",
+                destination: `${backend}/api/jobs/:path*`,
+              },
+              {
+                source: "/api/registration",
+                destination: `${backend}/api/registration`,
+              },
+            ]
+          : []),
+      ],
       afterFiles: [],
       fallback: [],
     };

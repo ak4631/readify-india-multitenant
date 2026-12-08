@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import browserIcon from "../../public/brand/zerotham-symbol.png";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -26,7 +27,7 @@ const headingFont = localFont({
 });
 export const metadata: Metadata = {
   icons: {
-    icon: "/brand/zerotham-symbol.png",
+    icon: { url: browserIcon.src, type: "image/png" },
     apple: "/brand/zerotham-symbol.png",
   },
   title: "ZEROTHAM Management Portal",
