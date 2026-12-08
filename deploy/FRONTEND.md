@@ -1,7 +1,7 @@
 # Frontend deployment: admin.zerotham.com
 
 This setup uses a Dockerized Next.js server bound to `127.0.0.1:3000`, with
-host Nginx handling the public domain and HTTPS. Commands below assume an
+host Caddy handling the public domain and automatic HTTPS. Commands below assume an
 Ubuntu/Debian VPS with Docker Engine and the Docker Compose plugin installed.
 Run Docker commands from the `readify-india-multitenant` repository root.
 
@@ -15,15 +15,9 @@ IPv4 address. Add an AAAA record only if the server has working public IPv6.
 Allow inbound TCP ports **80 and 443** in the server/provider firewall. Keep
 port 3000 private.
 
-```bash
-sudo apt-get update
-sudo apt-get install -y nginx certbot python3-certbot-nginx
-```
-
-Nginx must own ports 80/443. If this server already uses Caddy for the backend
-(as described in `backend/README.md`), use Nginx on a separate server/IP or migrate
-the existing API virtual host to Nginx before switching web servers. Two host
-proxies cannot bind the same ports on the same IP.
+Use the existing Caddy host service for this domain, alongside the backend's
+site block. Caddy obtains and renews certificates and redirects HTTP to HTTPS
+automatically when DNS and reachable ports are configured.
 
 ## 2. Configure the frontend
 
@@ -62,29 +56,49 @@ curl -I http://127.0.0.1:3000/login
 rewrites during the build. Rebuild the image whenever this URL changes.
 Secrets are loaded only at runtime from `.env.frontend`.
 
-## 4. Enable Nginx and HTTPS
+## 4. Add the portal to Caddy
+
+Back up the existing configuration, then edit it:
 
 ```bash
-sudo cp deploy/nginx/admin.zerotham.com.conf /etc/nginx/sites-available/admin.zerotham.com
-sudo ln -s /etc/nginx/sites-available/admin.zerotham.com /etc/nginx/sites-enabled/admin.zerotham.com
-sudo nginx -t
-sudo systemctl enable --now nginx
-sudo systemctl reload nginx
-sudo certbot --nginx -d admin.zerotham.com --redirect
-sudo certbot renew --dry-run
+sudo cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-admin
+sudo nano /etc/caddy/Caddyfile
 ```
 
-Run `ln -s` only on first setup. DNS must resolve to this server and port 80 must
-be reachable before running Certbot. Certbot adds the HTTPS listener,
-certificate paths and HTTP-to-HTTPS redirect to the installed configuration.
-After certificate issuance, retain that modified server configuration; copying
-the HTTP template over it again would remove the TLS configuration.
-Confirm the installed certificate renewal timer is enabled:
+Append the contents of `deploy/caddy/admin.zerotham.com.caddy` to the existing
+Caddyfile, preserving the backend and other site blocks. If an admin site block
+already exists, update that block instead of adding a duplicate:
+
+```caddyfile
+admin.zerotham.com {
+    request_body {
+        max_size 5MB
+    }
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+    }
+}
+```
+
+Caddy preserves the incoming host and sets forwarded host/protocol headers.
+The body limit accommodates the app's 4300kb Server Action limit, and immediate
+flushing preserves streaming responses. No separate certificate command is needed.
+
+Validate the complete configuration before reloading the running service:
 
 ```bash
-systemctl list-timers --all | grep certbot
+sudo caddy fmt --overwrite /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
 curl -I https://admin.zerotham.com/login
 ```
+
+This configuration assumes Caddy runs as a **host service**, matching the
+frontend's loopback-only port mapping. If Caddy runs in Docker, attach it to a
+shared Docker network with the frontend and proxy to `frontend:3000` instead;
+`127.0.0.1` inside the Caddy container refers to Caddy itself. Keep Caddy's
+certificate storage persistent and publish its ports 80/443.
 
 Open `https://admin.zerotham.com` and verify staff login, a protected dashboard,
 and a backend action/upload. The container health check only tests the frontend
@@ -97,8 +111,9 @@ There may be a brief interruption while the single frontend container restarts.
 
 ```bash
 docker compose --env-file .env.frontend -f compose.frontend.yaml logs --tail=100 -f frontend
-sudo tail -f /var/log/nginx/error.log
+sudo journalctl -u caddy --since "30 minutes ago"
 ```
 
 References: [Next.js self-hosting](https://nextjs.org/docs/app/guides/self-hosting)
-and [Certbot Nginx setup](https://certbot.eff.org/instructions?ws=nginx&os=ubuntufocal).
+and [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https) and
+[Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy).

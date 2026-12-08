@@ -1,0 +1,11 @@
+# Append this site block to the host's existing /etc/caddy/Caddyfile.
+admin.zerotham.com {
+    request_body {
+        max_size 5MB
+    }
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Real-IP {remote_host}
+        # Flush streamed Next.js responses immediately.
+        flush_interval -1
+    }
+}
