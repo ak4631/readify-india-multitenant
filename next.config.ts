@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
                 source: "/api/registration",
                 destination: `${backend}/api/registration`,
               },
+              {
+                source: "/api/employee/:path*",
+                destination: `${backend}/api/employee/:path*`,
+              },
             ]
           : []),
       ],
