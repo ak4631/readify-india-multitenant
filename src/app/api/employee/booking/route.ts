@@ -10,10 +10,10 @@ export async function POST(request: Request) {
   )
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const { code } = z
-      .object({ code: z.string().trim().min(1).max(100) })
+    const { code, vendorId } = z
+      .object({ code: z.string().trim().min(1).max(100), vendorId: z.string().optional() })
       .parse(await request.json());
-    return Response.json(await reviewMembershipBooking(code));
+    return Response.json(await reviewMembershipBooking(code, vendorId));
   } catch (error) {
     return Response.json(
       {

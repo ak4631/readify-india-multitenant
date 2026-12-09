@@ -9,6 +9,7 @@ import {
   requirePermission,
   requireVendorAccess,
   resolveDataScope,
+  getAccessibleVendorIds,
 } from "@/lib/rbac";
 import type { PermissionKey } from "@/config/permissions";
 import { PublicActionError } from "@/lib/public-action-error";
@@ -38,6 +39,7 @@ function assertActivatable(order: PaymentOrder, now: Date) {
 
 async function accessibleOrder(
   code: string,
+  vendorId?: string,
   permission: PermissionKey = "payment.review",
 ) {
   await requirePermission(permission);
@@ -51,12 +53,14 @@ async function accessibleOrder(
   const order = await prisma.paymentOrder.findUniqueOrThrow({
     where: { id: rows[0].id },
   });
+  if (vendorId && order.vendorId !== vendorId)
+    throw new PublicActionError("Booking is assigned to another outlet");
   const session = await requireVendorAccess(order.vendorId, permission);
   return { order, session };
 }
 
-async function local_reviewMembershipBooking(code: string) {
-  const { order } = await accessibleOrder(code);
+async function local_reviewMembershipBooking(code: string, vendorId?: string) {
+  const { order } = await accessibleOrder(code, vendorId);
   const profiles = await lookupCustomerProfiles([order.userId]);
   const vendor = await prisma.vendor.findUniqueOrThrow({
     where: { id: order.vendorId },
@@ -98,6 +102,7 @@ async function local_reviewMembershipBooking(code: string) {
 async function local_activateMembership(form: FormData) {
   const { order: reference, session } = await accessibleOrder(
     String(form.get("targetId") ?? ""),
+    String(form.get("vendorId") ?? "") || undefined,
     "payment.confirm",
   );
   if (form.get("customerVerified") !== "on")
@@ -278,9 +283,10 @@ export async function activateMembership(
   return local_activateMembership(...args);
 }
 
-async function local_listEmployeeConfirmations() {
+async function local_listEmployeeConfirmations(vendorId?: string) {
   const session = await requirePermission("payment.review");
   const scope = await resolveDataScope(session);
+  const accessibleVendorIds = await getAccessibleVendorIds(session);
   return prisma.$queryRaw<
     {
       id: string;
@@ -298,6 +304,8 @@ async function local_listEmployeeConfirmations() {
     JOIN admin.vendors v ON v.id=o.vendor_id
     WHERE c.verified_by=${session.user.id}
       AND (${scope.partnerId}::text IS NULL OR v.partner_id=${scope.partnerId})
+      AND (${vendorId ?? null}::text IS NULL OR v.id=${vendorId ?? null})
+      AND (${accessibleVendorIds}::text[] IS NULL OR v.id=ANY(${accessibleVendorIds}::text[]))
     ORDER BY c.verified_at DESC,c.id DESC LIMIT 10`;
 }
 

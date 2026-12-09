@@ -69,7 +69,10 @@ async function local_listPartnerUsers(partnerId: string, page = 1) {
     prisma.user.findMany({
       where,
       omit: { passwordHash: true },
-      include: { roles: { include: { role: true } } },
+      include: {
+        roles: { include: { role: true } },
+        listingAssignments: { select: { vendorId: true } },
+      },
       orderBy: { name: "asc" },
       skip: window.skip,
       take: window.take,
@@ -91,6 +94,7 @@ async function local_listAllPartnerUsers(page = 1) {
       omit: { passwordHash: true },
       include: {
         roles: { include: { role: true } },
+        listingAssignments: { select: { vendorId: true } },
         partner: { select: { id: true, name: true } },
       },
       orderBy: [{ partner: { name: "asc" } }, { name: "asc" }],
@@ -314,6 +318,48 @@ async function local_updatePartnerUser(input: PartnerUserUpdateInput) {
   revalidatePath(`/partners/${target.partnerId}`);
 }
 
+async function local_setPartnerEmployeeOutlets(input: {
+  userId: string;
+  vendorIds: string[];
+}) {
+  const data = z
+    .object({ userId: z.string().min(1), vendorIds: z.array(z.string().min(1)).max(200) })
+    .parse(input);
+  const target = await prisma.user.findUniqueOrThrow({
+    where: { id: data.userId },
+    select: {
+      partnerId: true,
+      roles: { select: { role: { select: { name: true } } } },
+    },
+  });
+  if (!target.partnerId || !target.roles.some(({ role }) => role.name === "PARTNER_EMPLOYEE"))
+    throw new PublicActionError("Outlet access can only be assigned to employees");
+  const partnerId = target.partnerId;
+  const session = await requirePartnerAccess(partnerId, "partnerUser.update");
+  const vendorIds = [...new Set(data.vendorIds)];
+  await prisma.$transaction(async (tx) => {
+    const count = await tx.vendor.count({
+      where: { id: { in: vendorIds }, partnerId },
+    });
+    if (count !== vendorIds.length)
+      throw new PublicActionError("One or more outlets do not belong to this partner");
+    await tx.listingAssignment.deleteMany({ where: { userId: data.userId } });
+    if (vendorIds.length)
+      await tx.listingAssignment.createMany({
+        data: vendorIds.map((vendorId) => ({ vendorId, userId: data.userId })),
+      });
+    await writeAuditLog(tx, {
+      userId: session.user.id,
+      action: "UPDATE_PARTNER_USER",
+      entityType: "user",
+      entityId: data.userId,
+      newValue: { partnerId, vendorIds, outletAccessUpdated: true },
+    });
+  });
+  revalidatePath("/team");
+  revalidatePath(`/partners/${target.partnerId}`);
+}
+
 async function local_reviewPartnerApplication(
   partnerId: string,
   approve: boolean,
@@ -505,6 +551,19 @@ export async function updatePartnerUser(
     );
   }
   return local_updatePartnerUser(...args);
+}
+
+export async function setPartnerEmployeeOutlets(
+  ...args: Parameters<typeof local_setPartnerEmployeeOutlets>
+): Promise<Awaited<ReturnType<typeof local_setPartnerEmployeeOutlets>>> {
+  if (process.env.BACKEND_URL) {
+    const { callBackend } = await import("@/lib/backend-client");
+    return callBackend<Awaited<ReturnType<typeof local_setPartnerEmployeeOutlets>>>(
+      "partners.actions.setPartnerEmployeeOutlets",
+      args,
+    );
+  }
+  return local_setPartnerEmployeeOutlets(...args);
 }
 
 export async function reviewPartnerApplication(

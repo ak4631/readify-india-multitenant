@@ -200,6 +200,10 @@ export async function requireVendorAccess(
   if (!vendor || vendor.partnerId !== scope.partnerId) {
     throw new PublicActionError("You do not have access to this listing");
   }
+  const accessibleVendorIds = await getAccessibleVendorIds(session);
+  if (accessibleVendorIds && !accessibleVendorIds.includes(vendorId)) {
+    throw new PublicActionError("You do not have access to this outlet");
+  }
   return session;
 }
 
@@ -225,7 +229,12 @@ export async function getAccessibleVendorIds(
   const scope = await resolveDataScope(session, selectedPartnerId);
   if (scope.kind === "platform") return null;
   const vendors = await prisma.vendor.findMany({
-    where: { partnerId: scope.partnerId },
+    where: {
+      partnerId: scope.partnerId,
+      ...(session.user.roles.includes("PARTNER_EMPLOYEE")
+        ? { assignments: { some: { userId: session.user.id } } }
+        : {}),
+    },
     select: { id: true },
   });
   return vendors.map((vendor) => vendor.id);

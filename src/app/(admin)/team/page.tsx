@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { parsePage } from "@/lib/pagination";
 import {
+  getPartnerById,
   listAllPartnerUsers,
   listPartnerUsers,
 } from "@/server/actions/partners.actions";
@@ -48,6 +49,13 @@ export default async function TeamPage({
     );
   }
   const users = await listPartnerUsers(partnerId, page);
+  const partner = await getPartnerById(partnerId);
+  const outlets = (partner?.vendors ?? []).map((vendor) => ({
+    id: vendor.id,
+    name: vendor.name,
+    categoryName: vendor.category.name,
+    location: [vendor.address?.city, vendor.address?.state].filter(Boolean).join(", "),
+  }));
   return (
     <div className="space-y-6">
       <PageHeader
@@ -65,7 +73,7 @@ export default async function TeamPage({
       />
       <Card>
         <CardContent>
-          <PartnerTeamTable users={users.items} />
+          <PartnerTeamTable users={users.items} outlets={outlets} />
           <ListPagination
             page={users}
             path={partnerPath(params.partnerId, "team")}

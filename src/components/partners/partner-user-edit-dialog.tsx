@@ -30,17 +30,28 @@ import {
 } from "@/lib/validations/partner.schema";
 import { updatePartnerUser as serverAction_updatePartnerUser } from "@/server/actions/partners.actions";
 import { actionClient } from "@/lib/action-client";
+import { setPartnerEmployeeOutlets as serverAction_setPartnerEmployeeOutlets } from "@/server/actions/partners.actions";
 
 const updatePartnerUser = actionClient(serverAction_updatePartnerUser);
+const setPartnerEmployeeOutlets = actionClient(serverAction_setPartnerEmployeeOutlets);
+
+type Outlet = { id: string; name: string; categoryName: string; location: string };
 
 export function PartnerUserEditDialog({
   user,
+  outlets = [],
+  assignedOutletIds = [],
+  isEmployee = false,
 }: {
   user: Pick<User, "id" | "name" | "email">;
+  outlets?: Outlet[];
+  assignedOutletIds?: string[];
+  isEmployee?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [selectedOutlets, setSelectedOutlets] = useState(assignedOutletIds);
   const form = useForm<PartnerUserUpdateInput>({
     resolver: zodResolver(partnerUserUpdateSchema),
     defaultValues: { userId: user.id, name: user.name, email: user.email },
@@ -49,6 +60,8 @@ export function PartnerUserEditDialog({
     setPending(true);
     try {
       await updatePartnerUser(values);
+      if (isEmployee && outlets.length)
+        await setPartnerEmployeeOutlets({ userId: user.id, vendorIds: selectedOutlets });
       toast.success("Team member updated");
       setOpen(false);
       router.refresh();
@@ -88,6 +101,32 @@ export function PartnerUserEditDialog({
                 </FormItem>
               )}
             />
+            {isEmployee && outlets.length ? (
+              <div className="space-y-2">
+                <FormLabel>Outlet access</FormLabel>
+                <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
+                  {outlets.map(outlet => (
+                    <label key={outlet.id} className="flex cursor-pointer items-start gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={selectedOutlets.includes(outlet.id)}
+                        onChange={event =>
+                          setSelectedOutlets(current =>
+                            event.target.checked
+                              ? [...current, outlet.id]
+                              : current.filter(id => id !== outlet.id),
+                          )
+                        }
+                      />
+                      <span>
+                        <span className="block font-medium">{outlet.name}</span>
+                        <span className="text-muted-foreground">{outlet.categoryName}{outlet.location ? ` · ${outlet.location}` : ""}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <FormField
               control={form.control}
               name="email"

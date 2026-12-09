@@ -24,13 +24,17 @@ const setPartnerUserActive = actionClient(serverAction_setPartnerUserActive);
 type TeamUser = Omit<User, "passwordHash"> & {
   roles: (UserRole & { role: Role })[];
   partner?: { id: string; name: string } | null;
+  listingAssignments?: { vendorId: string }[];
 };
+type Outlet = { id: string; name: string; categoryName: string; location: string };
 
 export function PartnerTeamTable({
   users,
+  outlets = [],
   showOrganization = false,
 }: {
   users: TeamUser[];
+  outlets?: Outlet[];
   showOrganization?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
@@ -91,7 +95,16 @@ export function PartnerTeamTable({
             </TableCell>
             <TableCell className="text-right">
               <div className="flex justify-end gap-2">
-                {canEdit && <PartnerUserEditDialog user={user} />}
+                {canEdit && (
+                  <PartnerUserEditDialog
+                    user={user}
+                    outlets={outlets}
+                    isEmployee={user.roles.some(({ role }) => role.name === "PARTNER_EMPLOYEE")}
+                    assignedOutletIds={(user.listingAssignments ?? []).map(
+                      assignment => assignment.vendorId,
+                    )}
+                  />
+                )}
                 {canManage && (
                   <Button
                     size="sm"

@@ -116,6 +116,7 @@ export const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
   "partners.actions.createPartnerUser": module19.createPartnerUser,
   "partners.actions.setPartnerUserActive": module19.setPartnerUserActive,
   "partners.actions.updatePartnerUser": module19.updatePartnerUser,
+  "partners.actions.setPartnerEmployeeOutlets": module19.setPartnerEmployeeOutlets,
   "partners.actions.reviewPartnerApplication": module19.reviewPartnerApplication,
   "payment-settings.actions.savePaymentSettings": module20.savePaymentSettings,
   "pending-payments.actions.listPendingPayments": module21.listPendingPayments,

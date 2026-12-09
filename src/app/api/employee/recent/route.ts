@@ -1,5 +1,6 @@
 import { listEmployeeConfirmations } from "@/server/actions/membership-activation.actions";
 import { verifyEmployeeMobileToken } from "@/lib/employee-mobile-auth";
+import { z } from "zod";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   if (
@@ -9,7 +10,8 @@ export async function POST(request: Request) {
   )
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    return Response.json(await listEmployeeConfirmations());
+    const { vendorId } = z.object({ vendorId: z.string().optional() }).parse(await request.json().catch(() => ({})));
+    return Response.json(await listEmployeeConfirmations(vendorId));
   } catch (error) {
     return Response.json(
       { error: error instanceof Error ? error.message : "History unavailable" },
