@@ -206,6 +206,11 @@ export const publicCustomerRpcs = new Set([
   "get_purchase_options",
   "get_promotional_banners",
 ]);
+const voidCustomerRpcs = new Set([
+  "register_customer_push_token",
+  "unregister_customer_push_token",
+  "mark_customer_notification_read",
+]);
 export async function callCustomerRpc(
   name: string,
   args: Record<string, unknown>,
@@ -226,6 +231,13 @@ export async function callCustomerRpc(
   });
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT set_config('request.jwt.claim.sub', ${userId ?? ""}, true)`;
+    if (voidCustomerRpcs.has(name)) {
+      // Execute side effects without asking Prisma's pg adapter to decode void.
+      await tx.$executeRaw(
+        Prisma.sql`SELECT public.${column(name)}(${Prisma.join(parameters)})`,
+      );
+      return [];
+    }
     return tx.$queryRaw<unknown[]>(
       Prisma.sql`SELECT * FROM public.${column(name)}(${Prisma.join(parameters)})`,
     );

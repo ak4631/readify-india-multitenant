@@ -603,9 +603,9 @@ async function local_reviseRejectedVendor(vendorId: string) {
 async function local_requestListingReactivation(vendorId: string) {
   await submitVendorForReview(vendorId);
 }
-async function local_getListingReadiness(vendorId: string) {
+async function local_getListingReadiness(vendorId: string, verified = false) {
   await requireVendorAccess(vendorId, "vendor.read");
-  return getReadiness(prisma, vendorId);
+  return getReadiness(prisma, vendorId, verified);
 }
 
 async function local_reopenLegacyListing(vendorId: string) {

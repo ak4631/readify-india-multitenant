@@ -2,7 +2,10 @@ import bcrypt from "bcryptjs";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
-import type { PermissionKey } from "@/config/permissions";
+import {
+  restrictEmployeePermissions,
+  type PermissionKey,
+} from "@/config/permissions";
 
 async function loadRolesAndPermissions(userId: string) {
   const userRoles = await prisma.userRole.findMany({
@@ -21,7 +24,10 @@ async function loadRolesAndPermissions(userId: string) {
     ),
   ) as PermissionKey[];
 
-  return { roles, permissions };
+  return {
+    roles,
+    permissions: restrictEmployeePermissions(roles, permissions),
+  };
 }
 
 export const authOptions: NextAuthOptions = {

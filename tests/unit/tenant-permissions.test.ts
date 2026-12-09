@@ -21,10 +21,10 @@ describe("multi-tenant role boundaries", () => {
     expect(permissions).not.toContain("verification.review");
   });
 
-  it("keeps partner employees on limited listing permissions", () => {
+  it("limits partner employees to reviewing and confirming payments", () => {
     const permissions = permissionsFor("PARTNER_EMPLOYEE");
-    expect(permissions).toContain("vendor.read");
-    expect(permissions).toContain("vendor.update");
+    expect(permissions).toEqual(["payment.review", "payment.confirm"]);
+    expect(permissions).not.toContain("vendor.update");
     expect(permissions).not.toContain("vendor.create");
     expect(permissions).not.toContain("partnerUser.createEmployee");
     expect(permissions).not.toContain("review.delete");

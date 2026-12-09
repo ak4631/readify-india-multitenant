@@ -7,7 +7,7 @@ import {
   getVendorFacilities,
   getVendorPhotos,
 } from "@/server/actions/page-data.actions";
-import { getCurrentSession, hasPermission } from "@/lib/rbac";
+import { getCurrentSession, hasPermission, isSuperAdmin } from "@/lib/rbac";
 import { overlayRows } from "@/lib/listing-editor";
 import { SETUP_STEPS } from "@/lib/listing-readiness";
 import {
@@ -71,6 +71,7 @@ export default async function VendorDetail({
   const vendor = await getVendorById(id);
   if (!vendor) notFound();
   const session = await getCurrentSession();
+  const reviewer = !!session && isSuperAdmin(session);
   const tabs: [string, string][] = [
     ...SETUP_STEPS.map(([k, v]) => [k, v] as [string, string]),
     ["changes", "Changes"],
@@ -286,8 +287,13 @@ export default async function VendorDetail({
       content = (
         <SetupReview
           vendorId={id}
-          {...await getListingReadiness(id)}
+          {...await getListingReadiness(
+            id,
+            reviewer && ["UNDER_REVIEW", "APPROVED"].includes(vendor.status),
+          )}
           status={vendor.status}
+          reviewer={reviewer}
+          submissionVersion={vendor.submissionVersion}
         />
       );
       break;
@@ -352,11 +358,13 @@ export default async function VendorDetail({
         actions={
           <div className="flex flex-wrap gap-2">
             <VendorStatusBadge status={vendor.status} />
-            <VendorLifecycleActions
-              vendorId={id}
-              status={vendor.status}
-              submissionVersion={vendor.submissionVersion}
-            />
+            {!(tab === "review" && reviewer && vendor.status !== "DRAFT") && (
+              <VendorLifecycleActions
+                vendorId={id}
+                status={vendor.status}
+                submissionVersion={vendor.submissionVersion}
+              />
+            )}
           </div>
         }
       />

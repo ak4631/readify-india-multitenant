@@ -81,6 +81,7 @@ export const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
   "marketing.actions.cancelMarketingCampaign": module13.cancelMarketingCampaign,
   "membership-activation.actions.reviewMembershipBooking": module14.reviewMembershipBooking,
   "membership-activation.actions.activateMembership": module14.activateMembership,
+  "membership-activation.actions.listEmployeeConfirmations": module14.listEmployeeConfirmations,
   "membership-plans.actions.listMembershipPlans": module15.listMembershipPlans,
   "membership-plans.actions.createMembershipPlan": module15.createMembershipPlan,
   "membership-plans.actions.updateMembershipPlan": module15.updateMembershipPlan,

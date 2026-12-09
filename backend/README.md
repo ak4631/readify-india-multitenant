@@ -21,7 +21,7 @@ Run commands from `readify-india-multitenant`, using Node.js 24 or later and the
 3. Set the same independently generated `BACKEND_SHARED_SECRET` (at least 32 characters) and `NEXTAUTH_SECRET` on the frontend and backend. Generate each with `openssl rand -hex 32`. On both processes set `NEXTAUTH_URL=http://localhost:3000`. Leave `BACKEND_URL` absent from `backend/.env`.
 4. Start PostgreSQL: `POSTGRES_PASSWORD=PASSWORD docker compose -f compose.backend.yaml up -d postgres`.
 5. For a **new empty database**, run `npm run backend:migrate -- --bootstrap`. Subsequent deployments use `npm run backend:migrate` without that flag. Bootstrap refuses existing identity or application tables.
-6. Configure `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `backend/.env`, then run `npm run backend:seed`. Configure customer auth and SMTP below, plus the remaining service credentials for features you use. Booking phone OTP is separate from email authentication: its real SMS delivery is still unimplemented. Keep `BOOKING_OTP_MODE=disabled` for production; `static` is only for tests and does not prove phone ownership.
+6. Configure `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `backend/.env`, then run `npm run backend:seed`. Configure customer auth and SMTP below, plus the remaining service credentials for features you use. Booking phone OTP is separate from email authentication: its real SMS delivery is still unimplemented. The current temporary flow uses `BOOKING_OTP_MODE=static` and accepts `123456` without sending SMS. Static verification does not prove phone ownership. Set `BOOKING_OTP_MODE=disabled` to turn this flow off.
 7. Start the backend: `npm run backend:dev` (port 4000).
 8. Set these in the frontend's root `.env`, keeping service/database secrets only in `backend/.env` when running split mode:
 
@@ -141,7 +141,7 @@ CUSTOMER_IDENTITY_STORAGE=postgres
 CUSTOMER_AUTH_PUBLIC_URL=https://api.your-domain.example
 CUSTOMER_AUTH_IP_HEADER=x-real-ip
 CHECKOUT_BASE_URL=https://admin.your-domain.example
-BOOKING_OTP_MODE=disabled
+BOOKING_OTP_MODE=static
 ```
 
 Leave `BACKEND_URL` unset in the backend environment. Compose supplies the runtime `DATABASE_URL` automatically; the migration/seed container needs the explicit `DIRECT_URL` above. Container URLs use `postgres`, whereas host-run development commands use `localhost`. Configure SMTP, `CRON_SECRET`, payment/webhook credentials and the other required secrets before exposing traffic. Match `NEXTAUTH_SECRET` and `BACKEND_SHARED_SECRET` with the frontend.

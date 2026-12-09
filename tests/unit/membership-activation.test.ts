@@ -11,12 +11,21 @@ const s = vi.hoisted(() => ({
   events: vi.fn(),
   windows: 1,
   invalid: 0,
+  permission: true,
+  permissionCheck: vi.fn(),
+  accessCheck: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/rbac", () => ({
-  requirePermission: vi.fn(),
-  requireVendorAccess: async () => {
+  requirePermission: async (permission: string) => {
+    s.permissionCheck(permission);
+    if (!s.permission) throw new Error("Missing permission");
+    return { user: { id: "partner" } };
+  },
+  resolveDataScope: async () => ({ kind: "partner", partnerId: "tenant" }),
+  requireVendorAccess: async (...args: unknown[]) => {
+    s.accessCheck(...args);
     if (s.deny) throw new Error("Wrong location");
     return { user: { id: "partner" } };
   },
@@ -88,6 +97,7 @@ describe("partner activation boundary", () => {
     };
     s.card = null;
     s.deny = false;
+    s.permission = true;
     s.windows = 1;
     s.invalid = 0;
     s.uploads.mockResolvedValue({ path: "/private/selfie", fileId: "file" });
@@ -96,6 +106,8 @@ describe("partner activation boundary", () => {
   });
   it("confirms offline payment and creates exactly one card with the authenticated verifier", async () => {
     await activateMembership(form());
+    expect(s.permissionCheck).toHaveBeenCalledWith("payment.confirm");
+    expect(s.accessCheck).toHaveBeenCalledWith("vendor", "payment.confirm");
     expect(s.updates).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -116,6 +128,19 @@ describe("partner activation boundary", () => {
     await activateMembership(form());
     expect(s.cards).toHaveBeenCalledOnce();
     expect(s.uploads).toHaveBeenCalledOnce();
+  });
+  it("denies confirmation without the dedicated payment permission", async () => {
+    s.permission = false;
+    await expect(activateMembership(form())).rejects.toThrow(
+      "Missing permission",
+    );
+    expect(s.uploads).not.toHaveBeenCalled();
+    expect(s.updates).not.toHaveBeenCalled();
+  });
+  it("rejects cancelled bookings before uploading", async () => {
+    s.order.cancelledAt = new Date();
+    await expect(activateMembership(form())).rejects.toThrow("cancelled");
+    expect(s.uploads).not.toHaveBeenCalled();
   });
   it("rejects other partner locations before uploading", async () => {
     s.deny = true;

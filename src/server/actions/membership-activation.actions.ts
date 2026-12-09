@@ -5,7 +5,12 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, requireVendorAccess } from "@/lib/rbac";
+import {
+  requirePermission,
+  requireVendorAccess,
+  resolveDataScope,
+} from "@/lib/rbac";
+import type { PermissionKey } from "@/config/permissions";
 import { PublicActionError } from "@/lib/public-action-error";
 import {
   uploadMembershipPhoto,
@@ -31,8 +36,11 @@ function assertActivatable(order: PaymentOrder, now: Date) {
     );
 }
 
-async function accessibleOrder(code: string) {
-  await requirePermission("vendor.update");
+async function accessibleOrder(
+  code: string,
+  permission: PermissionKey = "payment.review",
+) {
+  await requirePermission(permission);
   const value = z.string().trim().min(1).max(100).parse(code);
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT o.id FROM admin.payment_orders o WHERE o.target_id=${value}
@@ -43,7 +51,7 @@ async function accessibleOrder(code: string) {
   const order = await prisma.paymentOrder.findUniqueOrThrow({
     where: { id: rows[0].id },
   });
-  const session = await requireVendorAccess(order.vendorId, "vendor.update");
+  const session = await requireVendorAccess(order.vendorId, permission);
   return { order, session };
 }
 
@@ -65,6 +73,11 @@ async function local_reviewMembershipBooking(code: string) {
     where: { orderId: order.id },
   });
   return {
+    orderId: order.id,
+    capturedAt: order.capturedAt,
+    cancelledAt: order.cancelledAt,
+    confirmationId: card?.id ?? null,
+    verifiedAt: card?.verifiedAt ?? null,
     targetId: order.targetId,
     bookingCode: details[0]?.bookingCode ?? order.targetId,
     customerName: profiles.get(order.userId)?.fullName ?? "Customer",
@@ -85,6 +98,7 @@ async function local_reviewMembershipBooking(code: string) {
 async function local_activateMembership(form: FormData) {
   const { order: reference, session } = await accessibleOrder(
     String(form.get("targetId") ?? ""),
+    "payment.confirm",
   );
   if (form.get("customerVerified") !== "on")
     throw new PublicActionError("Verify the customer's identity first.");
@@ -207,7 +221,9 @@ async function local_activateMembership(form: FormData) {
         action: "ACTIVATE_MEMBERSHIP",
         entityType: "membership_card",
         entityId: card.id,
+        oldValue: { paymentStatus: order.status },
         newValue: {
+          paymentStatus: "CAPTURED",
           vendorId: order.vendorId,
           orderId: order.id,
           paymentMethod: order.paymentMethod,
@@ -229,6 +245,7 @@ async function local_activateMembership(form: FormData) {
   } finally {
     if (!used) await deleteVendorPhoto(photo.fileId).catch(() => {});
   }
+  revalidatePath("/employee");
   revalidatePath("/dashboard");
   revalidatePath("/payments");
   revalidatePath("/subscriptions");
@@ -259,4 +276,39 @@ export async function activateMembership(
     );
   }
   return local_activateMembership(...args);
+}
+
+async function local_listEmployeeConfirmations() {
+  const session = await requirePermission("payment.review");
+  const scope = await resolveDataScope(session);
+  return prisma.$queryRaw<
+    {
+      id: string;
+      customerName: string;
+      vendorName: string;
+      amountPaise: number;
+      paymentMethod: string;
+      verifiedAt: Date;
+    }[]
+  >`
+    SELECT c.id,c.customer_name AS "customerName",v.name AS "vendorName",
+      o.amount_paise AS "amountPaise",o.payment_method AS "paymentMethod",c.verified_at AS "verifiedAt"
+    FROM admin.membership_cards c
+    JOIN admin.payment_orders o ON o.id=c.order_id
+    JOIN admin.vendors v ON v.id=o.vendor_id
+    WHERE c.verified_by=${session.user.id}
+      AND (${scope.partnerId}::text IS NULL OR v.partner_id=${scope.partnerId})
+    ORDER BY c.verified_at DESC,c.id DESC LIMIT 10`;
+}
+
+export async function listEmployeeConfirmations(
+  ...args: Parameters<typeof local_listEmployeeConfirmations>
+): Promise<Awaited<ReturnType<typeof local_listEmployeeConfirmations>>> {
+  if (process.env.BACKEND_URL) {
+    const { callBackend } = await import("@/lib/backend-client");
+    return callBackend<
+      Awaited<ReturnType<typeof local_listEmployeeConfirmations>>
+    >("membership-activation.actions.listEmployeeConfirmations", args);
+  }
+  return local_listEmployeeConfirmations(...args);
 }

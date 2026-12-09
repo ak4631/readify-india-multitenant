@@ -2,10 +2,34 @@ import { PublicActionError } from "@/lib/public-action-error";
 import { getServerSession, type Session } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
-import type { PermissionKey } from "@/config/permissions";
+import {
+  restrictEmployeePermissions,
+  type PermissionKey,
+} from "@/config/permissions";
 import { prisma } from "@/lib/prisma";
+import { headers } from "next/headers";
+import { verifyEmployeeMobileToken } from "@/lib/employee-mobile-auth";
 
 export async function getCurrentSession(): Promise<Session | null> {
+  let bearer: string | undefined;
+  try {
+    bearer = (await headers()).get("authorization")?.replace(/^Bearer\s+/i, "");
+  } catch {
+    // Unit tests and non-request utilities do not have a request header store.
+  }
+  const mobile = verifyEmployeeMobileToken(bearer ?? null);
+  if (mobile) {
+    return {
+      expires: new Date(mobile.exp).toISOString(),
+      user: {
+        id: mobile.id,
+        name: mobile.name,
+        email: mobile.email,
+        roles: mobile.roles,
+        permissions: mobile.permissions,
+      },
+    } as Session;
+  }
   return getServerSession(authOptions);
 }
 
@@ -13,7 +37,11 @@ export function hasPermission(
   session: Session | null,
   permission: PermissionKey,
 ): boolean {
-  return session?.user?.permissions?.includes(permission) ?? false;
+  if (!session?.user) return false;
+  return restrictEmployeePermissions(
+    session.user.roles,
+    session.user.permissions,
+  ).includes(permission);
 }
 
 // Call at the top of every Server Action. Throws if unauthenticated/unauthorized
@@ -70,9 +98,12 @@ export function isPlatformStaff(session: Session): boolean {
 }
 
 export async function requirePlatformPermission(permission: PermissionKey) {
-  const session = await requirePermission(permission);
+  const session = await getCurrentSession();
+  if (!session?.user) throw new PublicActionError("Not authenticated");
   if (!isPlatformStaff(session))
     throw new PublicActionError("Platform staff access required");
+  if (!hasPermission(session, permission))
+    throw new PublicActionError(`Missing permission: ${permission}`);
   return session;
 }
 

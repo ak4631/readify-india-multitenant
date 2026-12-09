@@ -22,7 +22,7 @@ Configure the backend for the temporary OTP:
 BOOKING_OTP_MODE=static
 ```
 
-Static mode accepts **123456**, sends no SMS, and is clearly identified as a test in the app and staff views. It does not prove ownership of a phone number. Production defaults to disabled unless static mode is explicitly configured. Development defaults to static. No SMS credentials are needed.
+Static mode accepts **123456**, sends no SMS, and is clearly identified as a test in the app and staff views. It does not prove ownership of a phone number. The supplied environment examples explicitly enable static mode. If the variable is absent, production defaults to disabled and development defaults to static. Set this variable on the backend serving `/api/customer`, then restart or recreate that backend process; setting it on the separate frontend does not configure the backend. No SMS credentials are needed.
 
 Codes require an authenticated customer, saved matching phone, and an issued challenge. Challenges expire in five minutes, allow five incorrect attempts, and can be requested once per minute. Attempt counters and cooldowns persist in Postgres and are serialized per customer. Successful verification consumes the challenge. Changing the phone invalidates the saved proof and current challenge.
 

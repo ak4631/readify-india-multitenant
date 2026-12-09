@@ -15,6 +15,8 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
+  if (session.user.roles.includes("PARTNER_EMPLOYEE")) redirect("/employee");
+
   const isPartnerAccount = session.user.roles.some((role) =>
     ["PARTNER_ADMIN", "PARTNER_EMPLOYEE"].includes(role),
   );

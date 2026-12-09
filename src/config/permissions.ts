@@ -1,4 +1,12 @@
 export const PERMISSIONS = [
+  {
+    key: "payment.review",
+    description: "Review booking payments at authorized locations",
+  },
+  {
+    key: "payment.confirm",
+    description: "Confirm offline payments and activate verified memberships",
+  },
   { key: "partner.create", description: "Create partner organizations" },
   { key: "partner.read", description: "View partner organizations" },
   { key: "partner.update", description: "Edit partner organizations" },
@@ -90,6 +98,8 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[] | "*"> = {
       ].includes(key),
   ) as PermissionKey[],
   VENDOR_MANAGER: [
+    "payment.review",
+    "payment.confirm",
     "vendor.create",
     "vendor.read",
     "vendor.update",
@@ -103,6 +113,8 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[] | "*"> = {
     "subscription.read",
   ],
   PARTNER_ADMIN: [
+    "payment.review",
+    "payment.confirm",
     "dashboard.read",
     "partner.read",
     "partner.update",
@@ -124,20 +136,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[] | "*"> = {
     "subscription.read",
     "subscription.cancel",
   ],
-  PARTNER_EMPLOYEE: [
-    "review.read",
-    "dashboard.read",
-    "partnerUser.read",
-    "partner.read",
-    "vendor.read",
-    "vendor.update",
-    "vendorCategory.read",
-    "verification.upload",
-    "verification.read",
-    "facility.read",
-    "customer.read",
-    "subscription.read",
-  ],
+  PARTNER_EMPLOYEE: ["payment.review", "payment.confirm"],
   SUPPORT: [
     "user.read",
     "user.suspend",
@@ -159,6 +158,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[] | "*"> = {
 // Coarse, page-level guard used by middleware. Fine-grained per-action checks
 // happen in Server Actions via requirePermission().
 export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
+  "/employee": "payment.review",
   "/partners": "partner.read",
   "/approvals": "vendor.read",
   "/dashboard": "dashboard.read",
@@ -171,3 +171,15 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/customers": "customer.read",
   "/subscriptions": "subscription.read",
 };
+
+// Employee identity takes precedence over stale or mixed management grants.
+export function restrictEmployeePermissions(
+  roles: string[],
+  permissions: PermissionKey[],
+): PermissionKey[] {
+  if (!roles.includes("PARTNER_EMPLOYEE")) return permissions;
+  return permissions.filter(
+    (permission) =>
+      permission === "payment.review" || permission === "payment.confirm",
+  );
+}

@@ -123,7 +123,7 @@ export function VendorLifecycleActions({
           Request reactivation
         </Button>
       )}
-      {status === "UNDER_REVIEW" && canApprove && (
+      {status === "UNDER_REVIEW" && submissionVersion > 0 && canApprove && (
         <Button
           size="sm"
           disabled={isPending}
@@ -138,7 +138,7 @@ export function VendorLifecycleActions({
           Approve
         </Button>
       )}
-      {status === "UNDER_REVIEW" && canReject && (
+      {status === "UNDER_REVIEW" && submissionVersion > 0 && canReject && (
         <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
           <DialogTrigger
             render={

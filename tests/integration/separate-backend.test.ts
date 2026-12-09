@@ -21,13 +21,23 @@ vi.mock("@/lib/prisma", () => {
             (text, part, index) => text + (index ? `$${index}` : "") + part,
             "",
           );
-    return (await state.db!.query(sql, "text" in input ? input.values : values))
-      .rows;
+    return state.db!.query(sql, "text" in input ? input.values : values);
   };
-  const tx = { $queryRaw: raw, $executeRaw: raw };
+  const queryRaw = async (...args: Parameters<typeof raw>) => {
+    const result = await raw(...args);
+    // PGlite accepts void columns; Prisma's pg adapter rejects PostgreSQL OID 2278.
+    if (result.fields.some((field) => field.dataTypeID === 2278))
+      throw new Error("Failed to deserialize column of type 'void'");
+    return result.rows;
+  };
+  const tx = {
+    $queryRaw: queryRaw,
+    $executeRaw: async (...args: Parameters<typeof raw>) =>
+      (await raw(...args)).affectedRows ?? 0,
+  };
   return {
     prisma: {
-      $queryRaw: raw,
+      $queryRaw: queryRaw,
       $transaction: async (fn: (tx: unknown) => unknown) => {
         await state.db!.exec("BEGIN");
         try {
@@ -217,6 +227,70 @@ describe("fresh independent PostgreSQL backend", () => {
         alice,
       ),
     ).toEqual([]);
+  });
+  it("executes void RPCs without decoding void and preserves customer ownership", async () => {
+    const token = "test-device-token-1234567890";
+    expect(
+      await callCustomerRpc(
+        "register_customer_push_token",
+        { p_token: token },
+        alice,
+      ),
+    ).toEqual([]);
+    expect(
+      (
+        await state.db!.query(
+          "SELECT user_id::text FROM admin.customer_push_tokens WHERE token=$1",
+          [token],
+        )
+      ).rows,
+    ).toEqual([{ user_id: alice }]);
+    await callCustomerRpc(
+      "unregister_customer_push_token",
+      { p_token: token },
+      bob,
+    );
+    expect(
+      (
+        await state.db!.query(
+          "SELECT token FROM admin.customer_push_tokens WHERE token=$1",
+          [token],
+        )
+      ).rows,
+    ).toHaveLength(1);
+    expect(
+      await callCustomerRpc(
+        "unregister_customer_push_token",
+        { p_token: token },
+        alice,
+      ),
+    ).toEqual([]);
+    expect(
+      (
+        await state.db!.query(
+          "SELECT token FROM admin.customer_push_tokens WHERE token=$1",
+          [token],
+        )
+      ).rows,
+    ).toEqual([]);
+    await state.db!.query(
+      "INSERT INTO admin.customer_notifications(id,user_id,event_key,title,body) VALUES('void-note',$1,'void-event','Test','Test')",
+      [alice],
+    );
+    expect(
+      await callCustomerRpc(
+        "mark_customer_notification_read",
+        { p_id: "void-note" },
+        alice,
+      ),
+    ).toEqual([]);
+    expect(
+      (
+        await state.db!.query(
+          "SELECT read_at IS NOT NULL AS read FROM admin.customer_notifications WHERE id='void-note'",
+        )
+      ).rows,
+    ).toEqual([{ read: true }]);
   });
   it("rejects unapproved tables, function names, arguments and unauthenticated private reads", async () => {
     expect(() => dataRequestSchema.parse({ table: "users" })).toThrow();

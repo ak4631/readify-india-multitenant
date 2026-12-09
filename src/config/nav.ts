@@ -1,5 +1,6 @@
 import type { PermissionKey } from "@/config/permissions";
 import {
+  ScanLine,
   BarChart3,
   Bell,
   Building2,
@@ -183,6 +184,18 @@ export function visibleNavigation(
   permissions: PermissionKey[],
   roles: string[],
 ) {
+  if (roles.includes("PARTNER_EMPLOYEE")) {
+    return permissions.includes("payment.review")
+      ? [
+          {
+            label: "Scan & confirm",
+            href: "/employee",
+            requiredPermission: "payment.review" as const,
+            icon: ScanLine,
+          },
+        ]
+      : [];
+  }
   const partner = roles.some((role) =>
     ["PARTNER_ADMIN", "PARTNER_EMPLOYEE"].includes(role),
   );

@@ -43,6 +43,6 @@ describe("Library workspace modules", () => {
       ["PARTNER_EMPLOYEE"],
     );
     expect(items.some((item) => item.href === "/control-panel")).toBe(false);
-    expect(items).toHaveLength(12);
+    expect(items.map((item) => item.href)).toEqual(["/employee"]);
   });
 });

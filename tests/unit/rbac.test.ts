@@ -21,13 +21,30 @@ describe("hasPermission", () => {
   });
 
   it("returns false when the permission is not in the list", () => {
-    expect(hasPermission(sessionWith(["user.read"]), "vendor.approve")).toBe(false);
+    expect(hasPermission(sessionWith(["user.read"]), "vendor.approve")).toBe(
+      false,
+    );
   });
 
   it("returns true when the permission is present", () => {
-    expect(hasPermission(sessionWith(["vendor.read", "vendor.approve"]), "vendor.approve")).toBe(
-      true,
-    );
+    expect(
+      hasPermission(
+        sessionWith(["vendor.read", "vendor.approve"]),
+        "vendor.approve",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects stale and mixed employee management grants", () => {
+    const session = sessionWith([
+      "vendor.update",
+      "payment.review",
+      "payment.confirm",
+    ]);
+    session.user.roles = ["PARTNER_EMPLOYEE", "SUPER_ADMIN"];
+    expect(hasPermission(session, "vendor.update")).toBe(false);
+    expect(hasPermission(session, "payment.review")).toBe(true);
+    expect(hasPermission(session, "payment.confirm")).toBe(true);
   });
 
   it("returns false for an empty permission list", () => {
