@@ -129,13 +129,23 @@ export function MembershipVerification({ targetId }: { targetId?: string }) {
                 />
               )}
             </>
+          ) : review.approvalStatus ? (
+            <p className="text-sm font-medium">
+              {review.approvalStatus === "PENDING"
+                ? "Verified. Awaiting partner admin approval in Pass Approvals."
+                : "Rejected by the partner admin."}
+            </p>
           ) : (
             <form
               className="space-y-3"
               action={(data) =>
                 run(async () => {
-                  await activateMembership(data);
-                  toast.success("Membership activated");
+                  const result = await activateMembership(data);
+                  toast.success(
+                    result.pendingApproval
+                      ? "Sent for admin approval"
+                      : "Membership activated",
+                  );
                   setOpen(false);
                   setReview(null);
                   router.refresh();

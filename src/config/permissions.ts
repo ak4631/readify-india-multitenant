@@ -159,6 +159,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[] | "*"> = {
 // happen in Server Actions via requirePermission().
 export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/employee": "payment.review",
+  "/member-approvals": "vendor.update",
   "/partners": "partner.read",
   "/approvals": "vendor.read",
   "/dashboard": "dashboard.read",

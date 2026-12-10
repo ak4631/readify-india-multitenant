@@ -4,6 +4,11 @@ import type { Prisma } from "@/generated/prisma/client";
 export const AUDIT_ACTIONS = [
   "UPDATE_PAYMENT_SETTINGS",
   "ACTIVATE_MEMBERSHIP",
+  "REQUEST_MEMBERSHIP_APPROVAL",
+  "REJECT_MEMBERSHIP",
+  "SET_ADMIN_APPROVAL",
+  "STAFF_CHECK_IN",
+  "STAFF_CHECK_OUT",
   "CREATE_MARKETING_CAMPAIGN",
   "CANCEL_MARKETING_CAMPAIGN",
   "SAVE_PROMOTIONAL_BANNER",
@@ -91,6 +96,8 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export type AuditEntityType =
   | "payment_settings"
+  | "payment_order"
+  | "staff_attendance"
   | "membership_card"
   | "marketing_campaign"
   | "promotional_banner"

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { partnerPath } from "@/lib/partner-path";
 import { PageHeader } from "@/components/layout/page-header";
 import { ListPagination } from "@/components/layout/list-pagination";
@@ -54,7 +55,9 @@ export default async function TeamPage({
     id: vendor.id,
     name: vendor.name,
     categoryName: vendor.category.name,
-    location: [vendor.address?.city, vendor.address?.state].filter(Boolean).join(", "),
+    location: [vendor.address?.city, vendor.address?.state]
+      .filter(Boolean)
+      .join(", "),
   }));
   return (
     <div className="space-y-6">
@@ -62,13 +65,24 @@ export default async function TeamPage({
         title="Team Members"
         description="Manage your organization's roles and access. Deactivation blocks the next authenticated request."
         actions={
-          hasPermission(session, "partnerUser.createEmployee") ? (
-            <PartnerUserDialog
-              partnerId={partnerId}
-              allowAdmin={hasPermission(session, "partnerUser.createAdmin")}
-              trigger={<Button>Add team member</Button>}
-            />
-          ) : undefined
+          <div className="flex gap-2">
+            {session.user.roles.includes("PARTNER_ADMIN") && (
+              <Button
+                variant="secondary"
+                render={<Link href="/team/attendance" />}
+                nativeButton={false}
+              >
+                Attendance
+              </Button>
+            )}
+            {hasPermission(session, "partnerUser.createEmployee") && (
+              <PartnerUserDialog
+                partnerId={partnerId}
+                allowAdmin={hasPermission(session, "partnerUser.createAdmin")}
+                trigger={<Button>Add team member</Button>}
+              />
+            )}
+          </div>
         }
       />
       <Card>

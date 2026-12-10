@@ -72,6 +72,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Users,
   },
   {
+    label: "Pass Approvals",
+    href: "/member-approvals",
+    requiredPermission: "vendor.update",
+    icon: ClipboardCheck,
+    ownerOnly: true,
+  },
+  {
     label: "Control Panel",
     href: "/control-panel",
     requiredPermission: "vendor.read",
@@ -168,6 +175,7 @@ const PARTNER_MODULE_ORDER = [
   "/dashboard",
   "/vendors",
   "/bookings",
+  "/member-approvals",
   "/customers",
   "/plans",
   "/service-management",

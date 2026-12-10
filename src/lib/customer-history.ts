@@ -30,8 +30,9 @@ export async function readCustomerHistory(
       )
       SELECT s.id,s.vendor_id,s.library_name,s.plan_id,s.plan_name,s.start_date,s.end_date,
         s.total_amount,s.status,s.created_at,s.slot_start,s.slot_hours,s.seat_number,
-        o.status AS payment_status,o.payment_method,o.expires_at AS payment_deadline
+        o.status AS payment_status,o.payment_method,o.expires_at AS payment_deadline,coalesce(a.status='PENDING',false) AS approval_pending
       FROM page s LEFT JOIN admin.payment_orders o ON o.target_id=s.id AND o.user_id=${userId}
+      LEFT JOIN admin.membership_approvals a ON a.order_id=o.id
       ORDER BY s.created_at DESC,s.id DESC`;
     return tx.$queryRaw`
       WITH entries AS (
@@ -51,8 +52,9 @@ export async function readCustomerHistory(
       )
       SELECT b.id,b.booking_code,b.booking_date,b.date_label,b.time_label,b.seat_label,b.seat_number,
         b.total_amount,b.status,b.created_at,b.library_name,b.kind,
-        o.status AS payment_status,o.vendor_id,o.payment_method,o.expires_at AS payment_deadline,o.verification_required
+        o.status AS payment_status,o.vendor_id,o.payment_method,o.expires_at AS payment_deadline,o.verification_required,coalesce(a.status='PENDING',false) AS approval_pending
       FROM page b LEFT JOIN admin.payment_orders o ON o.target_id=b.id AND o.user_id=${userId}
+      LEFT JOIN admin.membership_approvals a ON a.order_id=o.id
       ORDER BY b.created_at DESC,b.id DESC`;
   });
 }

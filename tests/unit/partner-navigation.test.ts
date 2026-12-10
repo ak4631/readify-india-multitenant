@@ -16,7 +16,7 @@ describe("Library workspace modules", () => {
     );
   });
 
-  it("provides all 13 owner modules in roadmap order", () => {
+  it("provides all 14 owner modules in roadmap order", () => {
     const items = visibleNavigation(
       ROLE_PERMISSIONS.PARTNER_ADMIN as PermissionKey[],
       ["PARTNER_ADMIN"],
@@ -25,6 +25,7 @@ describe("Library workspace modules", () => {
       "/dashboard",
       "/vendors",
       "/bookings",
+      "/member-approvals",
       "/customers",
       "/plans",
       "/service-management",

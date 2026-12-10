@@ -1,7 +1,5 @@
 "use server";
 
-import type { PaymentOrder } from "@/generated/prisma/client";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -19,23 +17,13 @@ import {
   getSignedDocumentUrl,
 } from "@/lib/imagekit";
 import { validateUploadFile } from "@/lib/upload-limits";
-import { writeAuditLog } from "@/lib/audit";
 import { lookupCustomerProfiles } from "@/lib/profiles";
-
-function assertActivatable(order: PaymentOrder, now: Date) {
-  if (order.cancelledAt || !["CREATED", "CAPTURED"].includes(order.status))
-    throw new PublicActionError(
-      "This booking has expired or was cancelled. Create a new booking.",
-    );
-  if (order.paymentMethod === "ONLINE" && order.status !== "CAPTURED")
-    throw new PublicActionError(
-      "Online payment must be verified by the gateway first.",
-    );
-  if (order.status === "CREATED" && order.expiresAt <= now)
-    throw new PublicActionError(
-      "The payment deadline has passed. Create a new booking.",
-    );
-}
+import {
+  assertActivatable,
+  assertEligible,
+  issueMembership,
+  requestApproval,
+} from "@/lib/membership-issue";
 
 async function accessibleOrder(
   code: string,
@@ -76,8 +64,16 @@ async function local_reviewMembershipBooking(code: string, vendorId?: string) {
   const card = await prisma.membershipCard.findUnique({
     where: { orderId: order.id },
   });
+  const approval = card
+    ? null
+    : await prisma.membershipApproval.findUnique({
+        where: { orderId: order.id },
+      });
+  const photoPath = card?.photoPath ?? approval?.photoPath;
   return {
     orderId: order.id,
+    approvalStatus: approval?.status ?? null,
+    rejectionReason: approval?.rejectionReason ?? null,
     capturedAt: order.capturedAt,
     cancelledAt: order.cancelledAt,
     confirmationId: card?.id ?? null,
@@ -95,7 +91,7 @@ async function local_reviewMembershipBooking(code: string, vendorId?: string) {
     startsAt: order.startsAt,
     expiresAt: order.expiresAt,
     activated: !!card,
-    photoUrl: card ? await getSignedDocumentUrl(card.photoPath) : null,
+    photoUrl: photoPath ? await getSignedDocumentUrl(photoPath) : null,
   };
 }
 
@@ -118,7 +114,15 @@ async function local_activateMembership(form: FormData) {
   if (
     await prisma.membershipCard.findUnique({ where: { orderId: reference.id } })
   )
-    return;
+    return { pendingApproval: false };
+  const submitted = await prisma.membershipApproval.findUnique({
+    where: { orderId: reference.id },
+  });
+  if (submitted) {
+    if (submitted.status === "REJECTED")
+      throw new PublicActionError("The partner admin rejected this booking.");
+    return { pendingApproval: submitted.status === "PENDING" };
+  }
   assertActivatable(reference, new Date());
   const file = form.get("selfie");
   const validation = validateUploadFile(file, ["image/jpeg", "image/png"]);
@@ -130,6 +134,7 @@ async function local_activateMembership(form: FormData) {
     throw new PublicActionError("Upload a valid JPG or PNG selfie.");
   const photo = await uploadMembershipPhoto(reference.id, file as File);
   let used = false;
+  let pendingApproval = false;
   try {
     used = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM admin.payment_orders WHERE id=${reference.id} FOR UPDATE`;
@@ -138,113 +143,37 @@ async function local_activateMembership(form: FormData) {
       });
       if (await tx.membershipCard.findUnique({ where: { orderId: order.id } }))
         return false;
+      const existing = await tx.membershipApproval.findUnique({
+        where: { orderId: order.id },
+      });
+      if (existing) {
+        pendingApproval = existing.status === "PENDING";
+        return false;
+      }
       const now = new Date();
       assertActivatable(order, now);
-      const published = await tx.$queryRaw<
-        { id: string }[]
-      >`SELECT id FROM public.published_listings WHERE id=${order.vendorId}`;
-      if (!published.length)
-        throw new PublicActionError(
-          "This location is not currently available.",
-        );
-      const active = await tx.$queryRaw<
-        { id: string; customerName: string }[]
-      >`SELECT id,coalesce(full_name,'Customer') AS "customerName" FROM public.profiles WHERE id::text=${order.userId} AND is_active`;
-      if (!active.length)
-        throw new PublicActionError("Customer account is not active.");
-      const paidAt = order.capturedAt ?? now;
-      if (order.targetType === "subscription") {
-        // Later of booked day and payment day; retain the original calendar term.
-        // Updating the subscription rebuilds the reservation ledger atomically:
-        // an overlap or changed opening hours rejects the entire activation.
-        const updated = await tx.$executeRaw`
-          UPDATE admin.subscriptions s SET
-            end_date=GREATEST(s.start_date::date,(${paidAt}::timestamptz AT TIME ZONE v.time_zone)::date)+CASE WHEN ${order.membershipMonths}::integer IS NOT NULL THEN make_interval(months=>${order.membershipMonths}::integer) ELSE age(s.end_date,s.start_date) END,
-            start_date=GREATEST(s.start_date::date,(${paidAt}::timestamptz AT TIME ZONE v.time_zone)::date),
-            status='ACTIVE',updated_at=now()
-          FROM admin.vendors v WHERE s.id=${order.targetId} AND v.id=s.vendor_id AND s.status IN('PENDING','ACTIVE')`;
-        if (!updated)
-          throw new PublicActionError("Subscription is no longer available.");
-      } else if (order.targetType === "flex") {
-        const flex = await tx.flexBooking.findUniqueOrThrow({
-          where: { id: order.targetId },
-        });
-        if (flex.status !== "PENDING" && flex.status !== "CONFIRMED")
-          throw new PublicActionError("Booking is no longer available.");
-        if (flex.parentId)
-          await tx.flexBooking.update({
-            where: { id: order.targetId },
-            data: { status: "CONFIRMED" },
-          });
-        else
-          await tx.$executeRaw`UPDATE admin.flex_bookings f SET start_date=GREATEST(f.start_date,(${paidAt}::timestamptz AT TIME ZONE v.time_zone)::date),status='CONFIRMED',updated_at=now()
-          FROM admin.vendors v WHERE f.id=${order.targetId} AND v.id=f.vendor_id`;
-      } else {
-        const booking = await tx.booking.findUniqueOrThrow({
-          where: { id: order.targetId },
-        });
-        if (booking.status !== "PENDING" && booking.status !== "CONFIRMED")
-          throw new PublicActionError("Booking is no longer available.");
-        await tx.booking.update({
-          where: { id: order.targetId },
-          data: { status: "CONFIRMED" },
-        });
-      }
-      const windows = await tx.$queryRaw<{ valid: boolean }[]>`
-        SELECT admin.membership_windows_valid(${order.targetId},${order.vendorId}) AS valid`;
-      if (!windows[0]?.valid)
-        throw new PublicActionError(
-          "No valid access windows remain, or opening hours changed. Resolve the booking before confirming payment.",
-        );
-      await tx.paymentOrder.update({
-        where: { id: order.id },
-        data: { status: "CAPTURED", capturedAt: paidAt },
+      const customerName = await assertEligible(tx, order);
+      const vendor = await tx.vendor.findUniqueOrThrow({
+        where: { id: order.vendorId },
+        select: { requireAdminApproval: true },
       });
-      const card = await tx.membershipCard.create({
-        data: {
-          id: `ZT-${randomUUID().toUpperCase()}`,
-          orderId: order.id,
-          customerName: active[0].customerName ?? "Customer",
+      if (vendor.requireAdminApproval) {
+        await requestApproval(tx, order, {
+          customerName,
+          photoPath: photo.path,
+          submittedBy: session.user.id,
+          now,
+        });
+        pendingApproval = true;
+      } else
+        await issueMembership(tx, order, {
+          customerName,
           photoPath: photo.path,
           verifiedBy: session.user.id,
           verifiedAt: now,
-          activatedAt: now,
-        },
-      });
-      await tx.paymentEvent.create({
-        data: {
-          id: `activation:${order.id}`,
-          orderId: order.id,
-          kind:
-            order.paymentMethod === "OFFLINE"
-              ? "offline.confirmed_and_activated"
-              : "membership.activated",
-        },
-      });
-      await writeAuditLog(tx, {
-        userId: session.user.id,
-        action: "ACTIVATE_MEMBERSHIP",
-        entityType: "membership_card",
-        entityId: card.id,
-        oldValue: { paymentStatus: order.status },
-        newValue: {
-          paymentStatus: "CAPTURED",
-          vendorId: order.vendorId,
-          orderId: order.id,
-          paymentMethod: order.paymentMethod,
-          amountPaise: order.amountPaise,
-        },
-      });
-      await tx.customerNotification.upsert({
-        where: { eventKey: `activation:${order.id}` },
-        update: {},
-        create: {
-          userId: order.userId,
-          eventKey: `activation:${order.id}`,
-          title: "Membership activated",
-          body: "Your verified digital membership card is now available in Memberships. Use your existing QR for entry.",
-        },
-      });
+          actorId: session.user.id,
+          now,
+        });
       return true;
     });
   } finally {
@@ -256,6 +185,8 @@ async function local_activateMembership(form: FormData) {
   revalidatePath("/subscriptions");
   revalidatePath("/bookings");
   revalidatePath(`/vendors/${reference.vendorId}`);
+  revalidatePath("/member-approvals");
+  return { pendingApproval };
 }
 
 export async function reviewMembershipBooking(
@@ -295,18 +226,26 @@ async function local_listEmployeeConfirmations(vendorId?: string) {
       amountPaise: number;
       paymentMethod: string;
       verifiedAt: Date;
+      status: "APPROVED" | "PENDING" | "REJECTED";
     }[]
   >`
-    SELECT c.id,c.customer_name AS "customerName",v.name AS "vendorName",
-      o.amount_paise AS "amountPaise",o.payment_method AS "paymentMethod",c.verified_at AS "verifiedAt"
-    FROM admin.membership_cards c
-    JOIN admin.payment_orders o ON o.id=c.order_id
+    WITH entries AS (
+      SELECT c.id,c.order_id,c.customer_name,c.verified_at,c.verified_by,'APPROVED' AS status
+      FROM admin.membership_cards c
+      UNION ALL
+      SELECT a.order_id,a.order_id,a.customer_name,a.submitted_at,a.submitted_by,a.status
+      FROM admin.membership_approvals a WHERE a.status<>'APPROVED'
+    )
+    SELECT e.id,e.customer_name AS "customerName",v.name AS "vendorName",e.status,
+      o.amount_paise AS "amountPaise",o.payment_method AS "paymentMethod",e.verified_at AS "verifiedAt"
+    FROM entries e
+    JOIN admin.payment_orders o ON o.id=e.order_id
     JOIN admin.vendors v ON v.id=o.vendor_id
-    WHERE c.verified_by=${session.user.id}
+    WHERE e.verified_by=${session.user.id}
       AND (${scope.partnerId}::text IS NULL OR v.partner_id=${scope.partnerId})
       AND (${vendorId ?? null}::text IS NULL OR v.id=${vendorId ?? null})
       AND (${accessibleVendorIds}::text[] IS NULL OR v.id=ANY(${accessibleVendorIds}::text[]))
-    ORDER BY c.verified_at DESC,c.id DESC LIMIT 10`;
+    ORDER BY e.verified_at DESC,e.id DESC LIMIT 10`;
 }
 
 export async function listEmployeeConfirmations(

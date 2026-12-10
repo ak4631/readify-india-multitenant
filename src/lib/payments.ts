@@ -61,7 +61,7 @@ async function lockOrder(tx: Prisma.TransactionClient, id: string) {
   return tx.paymentOrder.findUniqueOrThrow({ where: { id } });
 }
 
-async function setEntitlement(
+export async function setEntitlement(
   tx: Prisma.TransactionClient,
   order: PaymentOrder,
   confirmed: boolean,

@@ -234,6 +234,13 @@ export function EmployeePayments({
                         ? "Paid at location"
                         : "Online payment"}
                     </p>
+                    {item.status !== "APPROVED" && (
+                      <p className="text-sm font-medium">
+                        {item.status === "PENDING"
+                          ? "Awaiting admin approval"
+                          : "Rejected by admin"}
+                      </p>
+                    )}
                     <p className="break-all text-xs text-muted-foreground">
                       {item.id}
                     </p>
@@ -407,6 +414,12 @@ export function EmployeePayments({
                   Confirmation:{" "}
                   <span className="font-mono">{review.confirmationId}</span>
                 </p>
+                <Button className="w-full" onClick={reset}>
+                  Scan next customer
+                </Button>
+              </div>
+            ) : review.approvalStatus ? (
+              <div className="border-t pt-4">
                 <Button className="w-full" onClick={reset}>
                   Scan next customer
                 </Button>

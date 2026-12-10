@@ -14,6 +14,9 @@ const s = vi.hoisted(() => ({
   permission: true,
   permissionCheck: vi.fn(),
   accessCheck: vi.fn(),
+  requireApproval: false,
+  approval: null as { status: string } | null,
+  approvals: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -58,6 +61,15 @@ vi.mock("@/lib/prisma", () => {
       update: vi.fn(),
     },
     paymentEvent: { create: s.events },
+    vendor: {
+      findUniqueOrThrow: async () => ({
+        requireAdminApproval: s.requireApproval,
+      }),
+    },
+    membershipApproval: {
+      findUnique: async () => s.approval,
+      create: s.approvals,
+    },
     customerNotification: { upsert: vi.fn() },
   };
   return {
@@ -96,6 +108,8 @@ describe("partner activation boundary", () => {
       amountPaise: 1600,
     };
     s.card = null;
+    s.requireApproval = false;
+    s.approval = null;
     s.deny = false;
     s.permission = true;
     s.windows = 1;
@@ -195,5 +209,34 @@ describe("partner activation boundary", () => {
         data: expect.objectContaining({ capturedAt: s.order.capturedAt }),
       }),
     );
+  });
+  it("holds the pass for admin approval when the outlet requires it", async () => {
+    s.requireApproval = true;
+    await expect(activateMembership(form())).resolves.toEqual({
+      pendingApproval: true,
+    });
+    expect(s.cards).not.toHaveBeenCalled();
+    expect(s.approvals).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        orderId: "order",
+        submittedBy: "partner",
+        photoPath: "/private/selfie",
+      }),
+    });
+    // Cash received is recorded so the seat hold cannot expire while waiting.
+    expect(s.updates).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "CAPTURED" }),
+      }),
+    );
+    expect(s.deleted).not.toHaveBeenCalled();
+    s.approval = { status: "PENDING" };
+    await activateMembership(form());
+    expect(s.uploads).toHaveBeenCalledOnce();
+  });
+  it("does not let an employee resubmit a rejected booking", async () => {
+    s.approval = { status: "REJECTED" };
+    await expect(activateMembership(form())).rejects.toThrow("rejected");
+    expect(s.uploads).not.toHaveBeenCalled();
   });
 });

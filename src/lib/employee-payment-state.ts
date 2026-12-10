@@ -5,9 +5,17 @@ export function employeePaymentState(
     activated: boolean;
     cancelledAt: Date | string | null;
     expiresAt: Date | string;
+    approvalStatus?: string | null;
   },
   now = Date.now(),
 ) {
+  if (booking.approvalStatus === "REJECTED")
+    return {
+      canConfirm: false,
+      label: "Rejected by admin",
+      message:
+        "The partner admin rejected this booking. Return any cash collected at this location.",
+    };
   if (
     booking.cancelledAt ||
     !["CREATED", "CAPTURED"].includes(booking.paymentStatus)
@@ -24,6 +32,13 @@ export function employeePaymentState(
       label: "Paid · Activated",
       message:
         "Payment and verification are complete. Do not collect payment again.",
+    };
+  if (booking.approvalStatus === "PENDING")
+    return {
+      canConfirm: false,
+      label: "Awaiting admin approval",
+      message:
+        "Verification is submitted. The pass appears after the partner admin approves. Do not collect payment again.",
     };
   if (
     booking.paymentStatus === "CREATED" &&

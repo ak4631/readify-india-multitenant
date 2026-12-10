@@ -337,6 +337,7 @@ model Vendor {
   // exam-hub). Null = falls back to the legacy default of 20. Library ignores
   // this -- its capacity comes from LibrarySeat rows instead.
   capacity           Int?
+  requireAdminApproval Boolean @default(false) @map("require_admin_approval")
   averageRating     Decimal?           @map("average_rating") @db.Decimal(2, 1)
   reviewCount        Int                @default(0) @map("review_count")
   createdById        String             @map("created_by")
@@ -1341,5 +1342,34 @@ model BookingCustomerSnapshot {
   verificationMethod String   @map("verification_method")
 
   @@map("booking_customer_snapshots")
+  @@schema("admin")
+}
+
+model MembershipApproval {
+  orderId         String    @id @map("order_id")
+  customerName    String    @map("customer_name")
+  photoPath       String    @map("photo_path")
+  submittedBy     String    @map("submitted_by")
+  submittedAt     DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  status          String    @default("PENDING")
+  decidedBy       String?   @map("decided_by")
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?   @map("rejection_reason")
+
+  @@index([status, submittedAt])
+  @@map("membership_approvals")
+  @@schema("admin")
+}
+
+// Partial unique index (one open record per user) is maintained by the migration.
+model StaffAttendance {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  vendorId     String    @map("vendor_id")
+  checkedInAt  DateTime  @default(now()) @map("checked_in_at") @db.Timestamptz(3)
+  checkedOutAt DateTime? @map("checked_out_at") @db.Timestamptz(3)
+
+  @@index([vendorId, checkedInAt])
+  @@map("staff_attendance")
   @@schema("admin")
 }
