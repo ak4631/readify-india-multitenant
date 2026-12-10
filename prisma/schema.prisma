@@ -1373,3 +1373,25 @@ model StaffAttendance {
   @@map("staff_attendance")
   @@schema("admin")
 }
+
+model EmployeeSession {
+  id                  String   @id
+  userId              String   @map("user_id")
+  passwordFingerprint String   @map("password_fingerprint")
+  expiresAt           DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("employee_sessions")
+  @@schema("admin")
+}
+
+model EmployeeRefreshToken {
+  tokenHash String    @id @map("token_hash")
+  sessionId String    @map("session_id")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("employee_refresh_tokens")
+  @@schema("admin")
+}

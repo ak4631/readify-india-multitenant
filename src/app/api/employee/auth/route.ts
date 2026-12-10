@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authenticateEmployee } from "@/lib/employee-mobile-auth";
+import { signInEmployee } from "@/lib/employee-sessions";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
@@ -7,9 +7,14 @@ export async function POST(request: Request) {
       .object({
         email: z.string().email(),
         password: z.string().min(1).max(200),
+        refresh: z.boolean().optional(),
       })
       .parse(await request.json());
-    const result = await authenticateEmployee(input.email, input.password);
+    const result = await signInEmployee(
+      input.email,
+      input.password,
+      input.refresh === true,
+    );
     return result
       ? Response.json(result)
       : Response.json(
