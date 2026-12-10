@@ -9,6 +9,15 @@ vi.mock("@/lib/rbac", () => ({
   requireVendorAccess: async () => ({ user: { id: "partner" } }),
 }));
 vi.mock("@/lib/audit", () => ({ writeAuditLog: vi.fn() }));
+vi.mock("@/lib/visit-window", () => ({
+  EARLY_ARRIVAL_MINUTES: 15,
+  stayFamily: async () => ({ rootId: "target", ids: ["target"] }),
+  findStayWindow: async () => ({
+    startsAt: new Date(0),
+    endsAt: new Date("2100-01-01"),
+    seatId: "seat",
+  }),
+}));
 vi.mock("@/lib/prisma", () => {
   const tx = {
     $queryRaw: async () => [
@@ -16,7 +25,7 @@ vi.mock("@/lib/prisma", () => {
         id: "target",
         vendorId: "vendor",
         userId: "customer",
-        date: "2030-01-01",
+        timeZone: "Asia/Kolkata",
       },
     ],
     paymentOrder: {
