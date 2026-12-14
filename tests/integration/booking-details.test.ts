@@ -86,6 +86,14 @@ describe("persisted booking OTP lifecycle", () => {
       ),
     );
   });
+  beforeAll(async () => {
+    await state.db!.exec(
+      readFileSync(
+        "prisma/migrations/20261214120000_optional_phone_verification/migration.sql",
+        "utf8",
+      ),
+    );
+  });
   beforeEach(async () => {
     vi.stubEnv("BOOKING_OTP_MODE", "static");
     await state.db!.exec(
@@ -96,7 +104,24 @@ describe("persisted booking OTP lifecycle", () => {
     vi.unstubAllEnvs();
     await state.db!.close();
   });
-  it("blocks checkout until details and OTP are complete, and rejects replay", async () => {
+  it("books with an unverified mobile number and snapshots it", async () => {
+    await saveBookingDetails("customer", details);
+    await snapshotBookingDetails(
+      prisma,
+      "customer",
+      "booking",
+      await requireBookingDetails(prisma, "customer"),
+    );
+    const { rows } = await state.db!.query(
+      "SELECT * FROM admin.booking_customer_snapshots",
+    );
+    expect(rows[0]).toMatchObject({
+      phone: details.phone,
+      phone_verified_at: null,
+      verification_method: null,
+    });
+  });
+  it("blocks checkout without saved details, and rejects OTP replay", async () => {
     await expect(requireBookingDetails(prisma, "customer")).rejects.toThrow(
       "Complete",
     );
@@ -124,10 +149,7 @@ describe("persisted booking OTP lifecycle", () => {
       ...details,
       phone: "+919999999999",
     });
-    expect(changed.phoneVerified).toBe(false);
-    await expect(requireBookingDetails(prisma, "customer")).rejects.toThrow(
-      "Complete",
-    );
+    expect(changed).toMatchObject({ phoneVerified: false, complete: true });
     expect((await saveBookingDetails("customer", details)).phoneVerified).toBe(
       false,
     );

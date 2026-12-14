@@ -59,8 +59,14 @@ describe("booking details and temporary OTP", () => {
       }).success,
     ).toBe(true);
   });
-  it("never trusts an incomplete or unverified profile", () => {
-    expect(publicBookingDetails(profile()).complete).toBe(false);
+  it("requires a mobile number but not its verification", () => {
+    expect(publicBookingDetails(profile())).toMatchObject({
+      complete: true,
+      phoneVerified: false,
+    });
+    expect(publicBookingDetails({ ...profile(), phone: "" }).complete).toBe(
+      false,
+    );
     expect(
       publicBookingDetails({
         ...profile(),

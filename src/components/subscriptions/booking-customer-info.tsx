@@ -10,11 +10,7 @@ export function BookingCustomerInfo({
       <p>
         <a href={`tel:${details.phone}`} className="hover:underline">
           {details.phone}
-        </a>{" "}
-        ·{" "}
-        {details.verificationMethod === "static"
-          ? "Test OTP check"
-          : "Mobile verified"}
+        </a>
       </p>
       <p>
         {details.education} · {details.purpose}

@@ -1338,8 +1338,8 @@ model BookingCustomerSnapshot {
   education          String
   purpose            String
   requirements       String
-  phoneVerifiedAt    DateTime @map("phone_verified_at") @db.Timestamptz(6)
-  verificationMethod String   @map("verification_method")
+  phoneVerifiedAt    DateTime? @map("phone_verified_at") @db.Timestamptz(6)
+  verificationMethod String?   @map("verification_method")
 
   @@map("booking_customer_snapshots")
   @@schema("admin")

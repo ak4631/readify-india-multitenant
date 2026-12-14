@@ -45,11 +45,8 @@ export function publicBookingDetails(row?: BookingDetails) {
     phoneVerified:
       !!row?.phoneVerifiedAt && acceptsVerification(row.verificationMethod),
     verificationMethod: row?.verificationMethod ?? null,
-    complete:
-      !!row &&
-      bookingDetailsSchema.safeParse(row).success &&
-      !!row.phoneVerifiedAt &&
-      acceptsVerification(row.verificationMethod),
+    // A mobile number is required; verifying it waits for the SMS OTP release.
+    complete: !!row && bookingDetailsSchema.safeParse(row).success,
     testMode: otpMode() === "static",
   };
 }
@@ -143,7 +140,7 @@ export async function requireBookingDetails(
   const row = await readBookingDetails(tx, userId);
   if (!publicBookingDetails(row).complete)
     throw new Error(
-      "Complete your customer details and mobile verification before booking.",
+      "Complete your customer details, including your mobile number, before booking.",
     );
   return row!;
 }
