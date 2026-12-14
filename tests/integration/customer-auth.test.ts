@@ -251,10 +251,13 @@ describe("custom customer authentication on private PostgreSQL", () => {
   it("resets the password atomically, consumes the code and revokes existing sessions", async () => {
     const first = await confirmed();
     await state.db!.exec("DELETE FROM customer_auth.mail_outbox");
-    const known = await auth({ action: "recover", email });
-    expect(
-      await auth({ action: "recover", email: "absent@example.com" }),
-    ).toEqual(known);
+    await auth({ action: "recover", email });
+    await expect(
+      auth({ action: "recover", email: "absent@example.com" }),
+    ).rejects.toMatchObject({
+      message: "No account found with this email address.",
+      status: 404,
+    });
     const code = (await mail()).text.match(/code is (\d{6})/)![1];
     const result = await auth({
       action: "reset_password",

@@ -309,12 +309,15 @@ export async function executeCustomerAuth(
     if (input.action === "resend_confirmation") publicAuthOrigin();
     await prisma.$transaction(async (tx) => {
       const account = await findAccount(tx, input.email, true);
-      if (
-        account &&
-        account.active &&
-        !account.disabled &&
-        (input.action === "recover" || !account.verifiedAt)
-      )
+      const usable = account && account.active && !account.disabled;
+      // Password recovery deliberately reports a missing account so users are
+      // not left waiting for a code. Rate limits above bound address probing.
+      if (input.action === "recover" && !usable)
+        throw new CustomerAuthError(
+          "No account found with this email address.",
+          404,
+        );
+      if (usable && (input.action === "recover" || !account.verifiedAt))
         await enqueueChallenge(
           tx,
           account,
