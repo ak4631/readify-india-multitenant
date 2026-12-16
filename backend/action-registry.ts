@@ -24,19 +24,20 @@ import * as module22 from "@/server/actions/payment-settings.actions";
 import * as module23 from "@/server/actions/pending-payments.actions";
 import * as module24 from "@/server/actions/promotions.actions";
 import * as module25 from "@/server/actions/reviews.actions";
-import * as module26 from "@/server/actions/staff-attendance.actions";
-import * as module27 from "@/server/actions/subscriptions.actions";
-import * as module28 from "@/server/actions/support.actions";
-import * as module29 from "@/server/actions/teachers.actions";
-import * as module30 from "@/server/actions/trainers.actions";
-import * as module31 from "@/server/actions/users.actions";
-import * as module32 from "@/server/actions/vendor-categories.actions";
-import * as module33 from "@/server/actions/vendor-facilities.actions";
-import * as module34 from "@/server/actions/vendor-media.actions";
-import * as module35 from "@/server/actions/vendor-schedule.actions";
-import * as module36 from "@/server/actions/vendor-verification.actions";
-import * as module37 from "@/server/actions/vendors.actions";
-import * as module38 from "@/server/actions/workspace.actions";
+import * as module26 from "@/server/actions/service-interests.actions";
+import * as module27 from "@/server/actions/staff-attendance.actions";
+import * as module28 from "@/server/actions/subscriptions.actions";
+import * as module29 from "@/server/actions/support.actions";
+import * as module30 from "@/server/actions/teachers.actions";
+import * as module31 from "@/server/actions/trainers.actions";
+import * as module32 from "@/server/actions/users.actions";
+import * as module33 from "@/server/actions/vendor-categories.actions";
+import * as module34 from "@/server/actions/vendor-facilities.actions";
+import * as module35 from "@/server/actions/vendor-media.actions";
+import * as module36 from "@/server/actions/vendor-schedule.actions";
+import * as module37 from "@/server/actions/vendor-verification.actions";
+import * as module38 from "@/server/actions/vendors.actions";
+import * as module39 from "@/server/actions/workspace.actions";
 export const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
   "approval-queue.actions.listApprovalQueue": module0.listApprovalQueue,
   "attendance.actions.checkInByCode": module1.checkInByCode,
@@ -136,66 +137,67 @@ export const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
   "reviews.actions.hideReview": module25.hideReview,
   "reviews.actions.deleteReview": module25.deleteReview,
   "reviews.actions.restoreReview": module25.restoreReview,
-  "staff-attendance.actions.getMyAttendance": module26.getMyAttendance,
-  "staff-attendance.actions.checkInStaff": module26.checkInStaff,
-  "staff-attendance.actions.checkOutStaff": module26.checkOutStaff,
-  "staff-attendance.actions.listStaffAttendance": module26.listStaffAttendance,
-  "subscriptions.actions.listSubscriptions": module27.listSubscriptions,
-  "subscriptions.actions.cancelSubscription": module27.cancelSubscription,
-  "support.actions.listSupportTickets": module28.listSupportTickets,
-  "support.actions.createSupportTicket": module28.createSupportTicket,
-  "support.actions.resolveSupportTicket": module28.resolveSupportTicket,
-  "teachers.actions.listTeachers": module29.listTeachers,
-  "teachers.actions.createTeacher": module29.createTeacher,
-  "teachers.actions.updateTeacher": module29.updateTeacher,
-  "teachers.actions.deactivateTeacher": module29.deactivateTeacher,
-  "trainers.actions.listTrainers": module30.listTrainers,
-  "trainers.actions.listTrainerSpecializations": module30.listTrainerSpecializations,
-  "trainers.actions.createTrainer": module30.createTrainer,
-  "trainers.actions.updateTrainer": module30.updateTrainer,
-  "trainers.actions.deactivateTrainer": module30.deactivateTrainer,
-  "trainers.actions.setTrainerSpecializations": module30.setTrainerSpecializations,
-  "trainers.actions.addTrainerPricing": module30.addTrainerPricing,
-  "trainers.actions.deleteTrainerPricing": module30.deleteTrainerPricing,
-  "trainers.actions.setTrainerAvailability": module30.setTrainerAvailability,
-  "users.actions.createVendorAccount": module31.createVendorAccount,
-  "users.actions.listUsers": module31.listUsers,
-  "users.actions.getUserById": module31.getUserById,
-  "users.actions.suspendUser": module31.suspendUser,
-  "users.actions.activateUser": module31.activateUser,
-  "vendor-categories.actions.listVendorCategories": module32.listVendorCategories,
-  "vendor-categories.actions.listVendorCategoriesPage": module32.listVendorCategoriesPage,
-  "vendor-categories.actions.createVendorCategory": module32.createVendorCategory,
-  "vendor-categories.actions.updateVendorCategory": module32.updateVendorCategory,
-  "vendor-categories.actions.deactivateVendorCategory": module32.deactivateVendorCategory,
-  "vendor-facilities.actions.setVendorFacilities": module33.setVendorFacilities,
-  "vendor-media.actions.uploadVendorMedia": module34.uploadVendorMedia,
-  "vendor-media.actions.deleteVendorMedia": module34.deleteVendorMedia,
-  "vendor-media.actions.setPrimaryVendorMedia": module34.setPrimaryVendorMedia,
-  "vendor-schedule.actions.getVendorSchedule": module35.getVendorSchedule,
-  "vendor-schedule.actions.updateVendorSchedule": module35.updateVendorSchedule,
-  "vendor-verification.actions.uploadVerificationDocument": module36.uploadVerificationDocument,
-  "vendor-verification.actions.reviewVerificationDocument": module36.reviewVerificationDocument,
-  "vendor-verification.actions.getVerificationDocumentUrl": module36.getVerificationDocumentUrl,
-  "vendors.actions.listVendors": module37.listVendors,
-  "vendors.actions.listVendorsPage": module37.listVendorsPage,
-  "vendors.actions.getVendorById": module37.getVendorById,
-  "vendors.actions.createVendorDraft": module37.createVendorDraft,
-  "vendors.actions.updateVendorProfile": module37.updateVendorProfile,
-  "vendors.actions.updateVendorCapacity": module37.updateVendorCapacity,
-  "vendors.actions.updateVendorAddress": module37.updateVendorAddress,
-  "vendors.actions.submitVendorForReview": module37.submitVendorForReview,
-  "vendors.actions.approveVendor": module37.approveVendor,
-  "vendors.actions.rejectVendor": module37.rejectVendor,
-  "vendors.actions.publishVendor": module37.publishVendor,
-  "vendors.actions.suspendVendor": module37.suspendVendor,
-  "vendors.actions.reviseRejectedVendor": module37.reviseRejectedVendor,
-  "vendors.actions.requestListingReactivation": module37.requestListingReactivation,
-  "vendors.actions.getListingReadiness": module37.getListingReadiness,
-  "vendors.actions.reopenLegacyListing": module37.reopenLegacyListing,
-  "workspace.actions.getWorkspaceSummary": module38.getWorkspaceSummary,
-  "workspace.actions.getOwnerControlPanel": module38.getOwnerControlPanel,
-  "workspace.actions.listWorkspaceAttendance": module38.listWorkspaceAttendance,
-  "workspace.actions.listPaymentLedger": module38.listPaymentLedger,
-  "workspace.actions.listPaymentListingOptions": module38.listPaymentListingOptions,
+  "service-interests.actions.getServiceWaitlist": module26.getServiceWaitlist,
+  "staff-attendance.actions.getMyAttendance": module27.getMyAttendance,
+  "staff-attendance.actions.checkInStaff": module27.checkInStaff,
+  "staff-attendance.actions.checkOutStaff": module27.checkOutStaff,
+  "staff-attendance.actions.listStaffAttendance": module27.listStaffAttendance,
+  "subscriptions.actions.listSubscriptions": module28.listSubscriptions,
+  "subscriptions.actions.cancelSubscription": module28.cancelSubscription,
+  "support.actions.listSupportTickets": module29.listSupportTickets,
+  "support.actions.createSupportTicket": module29.createSupportTicket,
+  "support.actions.resolveSupportTicket": module29.resolveSupportTicket,
+  "teachers.actions.listTeachers": module30.listTeachers,
+  "teachers.actions.createTeacher": module30.createTeacher,
+  "teachers.actions.updateTeacher": module30.updateTeacher,
+  "teachers.actions.deactivateTeacher": module30.deactivateTeacher,
+  "trainers.actions.listTrainers": module31.listTrainers,
+  "trainers.actions.listTrainerSpecializations": module31.listTrainerSpecializations,
+  "trainers.actions.createTrainer": module31.createTrainer,
+  "trainers.actions.updateTrainer": module31.updateTrainer,
+  "trainers.actions.deactivateTrainer": module31.deactivateTrainer,
+  "trainers.actions.setTrainerSpecializations": module31.setTrainerSpecializations,
+  "trainers.actions.addTrainerPricing": module31.addTrainerPricing,
+  "trainers.actions.deleteTrainerPricing": module31.deleteTrainerPricing,
+  "trainers.actions.setTrainerAvailability": module31.setTrainerAvailability,
+  "users.actions.createVendorAccount": module32.createVendorAccount,
+  "users.actions.listUsers": module32.listUsers,
+  "users.actions.getUserById": module32.getUserById,
+  "users.actions.suspendUser": module32.suspendUser,
+  "users.actions.activateUser": module32.activateUser,
+  "vendor-categories.actions.listVendorCategories": module33.listVendorCategories,
+  "vendor-categories.actions.listVendorCategoriesPage": module33.listVendorCategoriesPage,
+  "vendor-categories.actions.createVendorCategory": module33.createVendorCategory,
+  "vendor-categories.actions.updateVendorCategory": module33.updateVendorCategory,
+  "vendor-categories.actions.deactivateVendorCategory": module33.deactivateVendorCategory,
+  "vendor-facilities.actions.setVendorFacilities": module34.setVendorFacilities,
+  "vendor-media.actions.uploadVendorMedia": module35.uploadVendorMedia,
+  "vendor-media.actions.deleteVendorMedia": module35.deleteVendorMedia,
+  "vendor-media.actions.setPrimaryVendorMedia": module35.setPrimaryVendorMedia,
+  "vendor-schedule.actions.getVendorSchedule": module36.getVendorSchedule,
+  "vendor-schedule.actions.updateVendorSchedule": module36.updateVendorSchedule,
+  "vendor-verification.actions.uploadVerificationDocument": module37.uploadVerificationDocument,
+  "vendor-verification.actions.reviewVerificationDocument": module37.reviewVerificationDocument,
+  "vendor-verification.actions.getVerificationDocumentUrl": module37.getVerificationDocumentUrl,
+  "vendors.actions.listVendors": module38.listVendors,
+  "vendors.actions.listVendorsPage": module38.listVendorsPage,
+  "vendors.actions.getVendorById": module38.getVendorById,
+  "vendors.actions.createVendorDraft": module38.createVendorDraft,
+  "vendors.actions.updateVendorProfile": module38.updateVendorProfile,
+  "vendors.actions.updateVendorCapacity": module38.updateVendorCapacity,
+  "vendors.actions.updateVendorAddress": module38.updateVendorAddress,
+  "vendors.actions.submitVendorForReview": module38.submitVendorForReview,
+  "vendors.actions.approveVendor": module38.approveVendor,
+  "vendors.actions.rejectVendor": module38.rejectVendor,
+  "vendors.actions.publishVendor": module38.publishVendor,
+  "vendors.actions.suspendVendor": module38.suspendVendor,
+  "vendors.actions.reviseRejectedVendor": module38.reviseRejectedVendor,
+  "vendors.actions.requestListingReactivation": module38.requestListingReactivation,
+  "vendors.actions.getListingReadiness": module38.getListingReadiness,
+  "vendors.actions.reopenLegacyListing": module38.reopenLegacyListing,
+  "workspace.actions.getWorkspaceSummary": module39.getWorkspaceSummary,
+  "workspace.actions.getOwnerControlPanel": module39.getOwnerControlPanel,
+  "workspace.actions.listWorkspaceAttendance": module39.listWorkspaceAttendance,
+  "workspace.actions.listPaymentLedger": module39.listPaymentLedger,
+  "workspace.actions.listPaymentListingOptions": module39.listPaymentListingOptions,
 };

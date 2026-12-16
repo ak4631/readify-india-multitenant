@@ -160,6 +160,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[] | "*"> = {
 export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/employee": "payment.review",
   "/member-approvals": "vendor.update",
+  "/waitlist": "customer.read",
   "/partners": "partner.read",
   "/approvals": "vendor.read",
   "/dashboard": "dashboard.read",
