@@ -49,3 +49,6 @@ next-env.d.ts
 /backend/.next/
 /backend/next-env.d.ts
 /backend/tsconfig.tsbuildinfo
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

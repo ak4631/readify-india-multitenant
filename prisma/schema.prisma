@@ -313,9 +313,36 @@ model VendorCategory {
   createdAt   DateTime       @default(now()) @map("created_at")
   updatedAt   DateTime       @updatedAt @map("updated_at")
 
-  vendors Vendor[]
+  vendors          Vendor[]
+  serviceInterests ServiceInterest[]
 
   @@map("vendor_categories")
+  @@schema("admin")
+}
+
+model ServiceInterest {
+  id         String    @id
+  categoryId String    @map("category_id")
+  contactKey String    @map("contact_key")
+  customerId String?   @map("customer_id") @db.Uuid
+  name       String?
+  email      String?
+  phone      String?
+  area       String?
+  city       String?
+  pincode    String?
+  latitude   Float?
+  longitude  Float?
+  source     String
+  notifiedAt DateTime? @map("notified_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  category VendorCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, contactKey])
+  @@index([categoryId, city, pincode], map: "service_interests_demand_idx")
+  @@map("service_interests")
   @@schema("admin")
 }
 
