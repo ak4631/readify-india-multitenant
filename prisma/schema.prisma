@@ -1319,6 +1319,8 @@ model PaymentSettings {
   onlineEnabled Boolean @default(true) @map("online_enabled")
   offlineEnabled Boolean @default(true) @map("offline_enabled")
   offlineHoldHours Int @default(24) @map("offline_hold_hours")
+  platformFee Decimal @default(6) @db.Decimal(10, 2) @map("platform_fee")
+  platformFeeEnabled Boolean @default(true) @map("platform_fee_enabled")
   updatedAt DateTime @updatedAt @map("updated_at")
   @@map("payment_settings")
   @@schema("admin")

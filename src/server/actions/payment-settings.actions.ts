@@ -13,6 +13,8 @@ async function local_savePaymentSettings(input: unknown) {
       onlineEnabled: z.boolean(),
       offlineEnabled: z.boolean(),
       offlineHoldHours: z.number().int().min(1).max(72),
+      platformFeeEnabled: z.boolean(),
+      platformFee: z.number().min(0).max(1000),
     })
     .refine((v) => v.onlineEnabled || v.offlineEnabled, {
       message: "Keep at least one payment method enabled.",

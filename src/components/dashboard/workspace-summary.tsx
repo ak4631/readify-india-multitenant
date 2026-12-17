@@ -46,7 +46,7 @@ export function WorkspaceSummary({
       </p>
       <p className="text-sm text-muted-foreground">
         Updates every 10 seconds while this page is visible. Payment totals
-        include the ₹6 customer fee; partner commission and payouts are not
+        include the customer booking fee; partner commission and payouts are not
         configured.
       </p>
     </>

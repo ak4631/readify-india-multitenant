@@ -35,6 +35,8 @@ it("restricts changes to Super Admin", async () => {
       onlineEnabled: false,
       offlineEnabled: true,
       offlineHoldHours: 24,
+      platformFeeEnabled: true,
+      platformFee: 6,
     }),
   ).rejects.toThrow("Super admin");
   expect(s.save).not.toHaveBeenCalled();
@@ -45,6 +47,8 @@ it("rejects disabling both methods or an unbounded offline hold", async () => {
       onlineEnabled: false,
       offlineEnabled: false,
       offlineHoldHours: 24,
+      platformFeeEnabled: true,
+      platformFee: 6,
     }),
   ).rejects.toThrow();
   await expect(
@@ -52,6 +56,8 @@ it("rejects disabling both methods or an unbounded offline hold", async () => {
       onlineEnabled: false,
       offlineEnabled: true,
       offlineHoldHours: 1000,
+      platformFeeEnabled: true,
+      platformFee: 6,
     }),
   ).rejects.toThrow();
   expect(s.save).not.toHaveBeenCalled();
@@ -61,6 +67,8 @@ it("saves and audits an offline-only configuration", async () => {
     onlineEnabled: false,
     offlineEnabled: true,
     offlineHoldHours: 24,
+    platformFeeEnabled: true,
+    platformFee: 6,
   });
   expect(s.save).toHaveBeenCalledOnce();
   expect(s.audit).toHaveBeenCalledWith(

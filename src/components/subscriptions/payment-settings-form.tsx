@@ -13,6 +13,8 @@ export function PaymentSettingsForm({
     onlineEnabled: boolean;
     offlineEnabled: boolean;
     offlineHoldHours: number;
+    platformFeeEnabled: boolean;
+    platformFee: number;
   };
 }) {
   const [value, setValue] = useState(initial);
@@ -72,6 +74,33 @@ export function PaymentSettingsForm({
           className="w-20 rounded border p-2"
         />{" "}
         hours after booked start
+      </label>
+      <label className="block">
+        <input
+          type="checkbox"
+          checked={value.platformFeeEnabled}
+          onChange={(e) =>
+            setValue({ ...value, platformFeeEnabled: e.target.checked })
+          }
+        />{" "}
+        Charge customer booking fee
+      </label>
+      <label className="block">
+        Booking fee (₹):{" "}
+        <input
+          aria-label="Booking fee"
+          type="number"
+          min={0}
+          max={1000}
+          step={0.01}
+          required
+          disabled={!value.platformFeeEnabled}
+          value={value.platformFee}
+          onChange={(e) =>
+            setValue({ ...value, platformFee: Number(e.target.value) })
+          }
+          className="w-24 rounded border p-2"
+        />
       </label>
       <p className="text-sm text-muted-foreground">
         Unpaid reservations release capacity after their deadline. Changes apply

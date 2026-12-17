@@ -16,7 +16,7 @@ it("renders Save as a native submit button so clicking it reaches the form handl
       initial: {
         onlineEnabled: false,
         offlineEnabled: true,
-        offlineHoldHours: 24,
+        offlineHoldHours: 24, platformFeeEnabled: true, platformFee: 6,
       },
     }),
   );
@@ -32,7 +32,7 @@ it("keeps Save disabled if both payment methods are turned off", () => {
       initial: {
         onlineEnabled: false,
         offlineEnabled: false,
-        offlineHoldHours: 24,
+        offlineHoldHours: 24, platformFeeEnabled: true, platformFee: 6,
       },
     }),
   );

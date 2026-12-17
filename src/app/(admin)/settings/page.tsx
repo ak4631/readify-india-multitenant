@@ -36,7 +36,7 @@ export default async function SettingsPage({
           confirmation and in-person customer verification.
         </p>
         <p>
-          Each checkout includes a ₹6 customer fee. Partner commission and
+          The customer booking fee is set in Booking payment options above. Partner commission and
           payouts require platform configuration.
         </p>
         <p>
