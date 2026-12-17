@@ -181,6 +181,9 @@ export async function createCheckout(
         targetType: input.kind === "extension" ? "flex" : input.kind,
         targetId: hold.target_id,
         amountPaise: hold.amount_paise,
+        customerFeePaise: settings.platformFeeEnabled
+          ? Math.round(settings.platformFee * 100)
+          : 0,
         startsAt: hold.starts_at,
         expiresAt: new Date(
           method === "OFFLINE"
