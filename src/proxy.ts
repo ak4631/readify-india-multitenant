@@ -8,6 +8,7 @@ export async function proxy(req: NextRequest) {
   // themselves. A browser staff-session redirect would break mobile checkout.
   if (
     pathname === "/api/registration" ||
+    pathname === "/delete-account" ||
     pathname.startsWith("/api/customer/") ||
     pathname.startsWith("/api/payments/") ||
     pathname.startsWith("/api/jobs/") ||
