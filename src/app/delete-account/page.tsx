@@ -6,6 +6,10 @@ export const metadata: Metadata = {
     "How to delete your ZEROTHAM customer account and what happens to your data.",
 };
 
+// Read SUPPORT_EMAIL at request time: the frontend image is built once and
+// configured afterwards through .env.frontend.
+export const dynamic = "force-dynamic";
+
 // Public page linked from the Google Play listing. Deletion itself happens in
 // the app after the customer re-enters their password.
 export default function DeleteAccountPage() {
