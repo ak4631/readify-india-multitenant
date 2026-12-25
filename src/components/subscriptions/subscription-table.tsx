@@ -121,7 +121,7 @@ export function SubscriptionTable({
               </TableCell>
             )}
             <TableCell>
-              <code className="block max-w-64 select-all break-all text-xs">{`subscription:${subscription.id}`}</code>
+              <code className="block w-56 select-all whitespace-normal break-all text-xs">{`subscription:${subscription.id}`}</code>
             </TableCell>
             <TableCell>
               {subscription.planName ?? subscription.plan?.name}
